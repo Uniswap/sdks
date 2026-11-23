@@ -74,7 +74,8 @@ export interface IncreaseParams {
   maxDebtIn: bigint
   /**
    * The Universal Router the debt->collateral swap routes through. Supplied per call so the caller
-   * picks the deployment their route targets; must carry already-unlocked `V4_SWAP` support.
+   * picks the deployment their route targets; it must be one the margin router supports (see
+   * `MARGIN_ADDRESSES`).
    */
   universalRouter: Address
   /**

@@ -88,8 +88,8 @@ const { collateralToBuy, maxDebtIn } = sizeIncrease({
 // 2. Build the swap route: a Universal Router command plan that buys collateralToBuy
 //    exact-output and delivers it to YOUR MarginAccount (derived offchain). The single-pool v4
 //    case is one helper call; multi-hop or cross-version routes come from the
-//    universal-router-sdk. The Universal Router is a per-call parameter — pass a deployment with
-//    already-unlocked V4_SWAP support.
+//    universal-router-sdk. The Universal Router is a per-call parameter — pass one the margin
+//    router supports (see Deployments).
 const account = getMarginAccountAddress(mainnet.id, owner, 0n)
 const poolKey = toPoolKey({ currencyA: WETH, currencyB: USDC, fee: 500, tickSpacing: 10 })
 const route = buildV4ExactOutRoute({
@@ -126,7 +126,7 @@ const { request } = await publicClient.simulateContract({
       equity,
       collateralToBuy,
       maxDebtIn,
-      universalRouter, // your chosen UR deployment (must carry already-unlocked V4_SWAP)
+      universalRouter, // your chosen UR deployment (one the margin router supports)
       routeCommands: route.commands,
       routeInputs: route.inputs,
       deadline: BigInt(Math.floor(Date.now() / 1000) + 900),
@@ -484,8 +484,12 @@ address everywhere, an owner's account addresses are the same on every chain.
 
 The **Universal Router is deliberately not in this table**: it is a per-call parameter of the
 position flows, so callers pick the deployment their route targets. It must run `V4_SWAP` inside
-an existing PoolManager unlock (universal-router PR #491 or later); deployments that predate it
-revert.
+the margin router's own PoolManager unlock, the way the margin router calls it. The suite in this
+table calls `execute`, so it needs a Universal Router that nests without an opt-in (universal-router
+#491). Margin routers built from v4-periphery `69033762` onward call `executeNested` instead and need
+Universal Router 2.3.0 or later, which plain `execute` callers cannot use (it reverts
+`NestedExecutionNotPermitted`). Route-level `RESOLVE` (`resolveAmountOut`, `prependResolve`) also needs
+2.3.0, so it is usable only with an `executeNested` margin router.
 
 The SDK's ABIs, selectors, and account derivation are test-anchored against this live deployment
 (see `src/*.test.ts`). The 2026-10-22 mainnet suite (router
@@ -515,9 +519,9 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   silent-wrong-calldata risk of a contract field reorder. When the contracts move, re-pin with
   `bun scripts/generate-abis.ts --update-pin` against the new checkout.
 - **`bun run test:fork`** — the end-to-end demo suite against an anvil mainnet fork (see below).
-  Not part of `test`: it needs foundry plus a v4-periphery build to deploy the post-#491 Universal
-  Router the demo flows route through (`V4_PERIPHERY_PATH`, default `~/dev/v4-periphery`), or an
-  existing post-#491 deployment in `MARGIN_DEMO_UNIVERSAL_ROUTER`. It skips cleanly when neither
+  Not part of `test`: it needs foundry plus a v4-periphery build to deploy the Universal Router that
+  checkout pins, the version its margin router calls (`V4_PERIPHERY_PATH`, default
+  `~/dev/v4-periphery`), or an existing compatible deployment in `MARGIN_DEMO_UNIVERSAL_ROUTER`. It skips cleanly when neither
   `FORK_URL` nor `MARGIN_DEMO_RPC` is set. The `margin-sdk-fork-tests` CI workflow runs it on every
   PR touching the package, cloning and building v4-periphery at the same pin as the ABI gate, so
   the SDK is exercised against the live deployment on every change.

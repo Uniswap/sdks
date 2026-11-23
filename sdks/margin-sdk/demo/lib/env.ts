@@ -75,9 +75,9 @@ export interface Ctx {
   shortMarket: Market
   /**
    * The Universal Router the position swaps route through (a per-call parameter of the margin
-   * flows). Deployed onto the fork by `withAnvil` from the pinned v4-periphery build — it must
-   * carry already-unlocked `V4_SWAP` support (post-#491), which the canonical historical mainnet
-   * deployments predate. Placeholder (zero) until `withAnvil` resolves it.
+   * flows). Deployed onto the fork by `withAnvil` from the pinned v4-periphery build — so it
+   * matches the margin router that checkout builds (its `lib/universal-router`); the canonical
+   * historical mainnet deployments cannot run a `V4_SWAP` inside the margin router's unlock. Placeholder (zero) until `withAnvil` resolves it.
    */
   universalRouter: Address
 }
@@ -127,7 +127,7 @@ async function resolveUniversalRouter(ctx: Ctx): Promise<Address> {
   if (!fs.existsSync(artifactPath)) {
     throw new Error(
       `Universal Router artifact not found at ${artifactPath} — run \`forge build\` in the v4-periphery checkout ` +
-        '(V4_PERIPHERY_PATH), or set MARGIN_DEMO_UNIVERSAL_ROUTER to an existing post-#491 deployment'
+        '(V4_PERIPHERY_PATH), or set MARGIN_DEMO_UNIVERSAL_ROUTER to an existing deployment the margin router supports'
     )
   }
   const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf8')) as { abi: Abi; bytecode: { object: Hex } }

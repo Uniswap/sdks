@@ -61,8 +61,10 @@ const COMPOUND_V3_LENDING_ADAPTER = getAddress('0x00000000E7b8e964b29954cD7E28E1
  *
  * The Universal Router is deliberately NOT part of this record: it is a per-call parameter
  * (`IncreaseParams`/`DecreaseParams`/`ROUTE_SWAP`) so callers pick the deployment their route
- * targets, which must run `V4_SWAP` inside an existing PoolManager unlock (universal-router #491
- * or later).
+ * targets. It must run `V4_SWAP` inside the margin router's own PoolManager unlock: the suite
+ * here calls `execute` and needs a Universal Router that nests without an opt-in (universal-router
+ * #491); margin routers built from v4-periphery `69033762` onward call `executeNested` and need
+ * Universal Router 2.3.0 or later.
  */
 export const MARGIN_ADDRESSES: Partial<Record<number, MarginAddresses>> = {
   [SupportedChainId.MAINNET]: {
