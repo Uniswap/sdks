@@ -31,6 +31,14 @@ export const OPEN_DELTA = 0n
  */
 export const CONTRACT_BALANCE = 1n << 255n
 
+/**
+ * Universal Router 2.3.0 `Constants.USE_RESOLVED_AMOUNT` (`type(uint128).max`): an amount field holding
+ * it reads the value an earlier `RESOLVE` command produced, and reverts `ResolvedAmountUnset` if none
+ * did. It applies to the exact amounts a route moves (swap `amountIn`/`amountOut`, `SETTLE`/`TAKE`,
+ * `PERMIT2_TRANSFER_FROM`, `TRANSFER`, `WRAP_ETH`); caps and minimums keep their literal meaning.
+ */
+export const USE_RESOLVED_AMOUNT = MAX_UINT128
+
 /** v4 periphery `ActionConstants.MSG_SENDER`: recipient sentinel mapping to the authenticated caller. */
 export const MSG_SENDER: Address = '0x0000000000000000000000000000000000000001'
 

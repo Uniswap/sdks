@@ -1,7 +1,7 @@
 import { type Address, type Hex, concatHex, encodeAbiParameters, isAddressEqual, numberToHex, zeroAddress } from 'viem'
 
 import { ACTION_ABI, V4RouterAction } from './actions.js'
-import { ADDRESS_THIS, CONTRACT_BALANCE, MSG_SENDER, OPEN_DELTA } from './constants.js'
+import { ADDRESS_THIS, CONTRACT_BALANCE, MSG_SENDER, OPEN_DELTA, USE_RESOLVED_AMOUNT } from './constants.js'
 import { MarginSdkError } from './errors.js'
 import { validateAddress } from './market.js'
 import { toUint128 } from './math.js'
@@ -35,11 +35,32 @@ export const UR_COMMAND_UNWRAP_WETH = 0x0c
 /** Universal Router `Commands.V4_SWAP`: run an embedded v4 router actions plan. */
 export const UR_COMMAND_V4_SWAP = 0x10
 
+/**
+ * Universal Router `Commands.RESOLVE` (2.3.0+): staticcall `resolver.resolveAmount(context)` and hold
+ * the result for a later command whose amount field is {@link USE_RESOLVED_AMOUNT}.
+ */
+export const UR_COMMAND_RESOLVE = 0x15
+
 /** `Dispatcher` input shape for `PERMIT2_TRANSFER_FROM`: `(token, recipient, uint160 amount)`. */
 const PERMIT2_TRANSFER_FROM_ABI = [{ type: 'address' }, { type: 'address' }, { type: 'uint160' }] as const
 
 /** `Dispatcher` input shape shared by `WRAP_ETH` (`recipient, amount`) and `UNWRAP_WETH` (`recipient, amountMin`). */
 const RECIPIENT_AMOUNT_ABI = [{ type: 'address' }, { type: 'uint256' }] as const
+
+/** `Dispatcher` input shape for `RESOLVE`: `(address resolver, bytes context)`. */
+const RESOLVE_ABI = [{ type: 'address' }, { type: 'bytes' }] as const
+
+/**
+ * An execution-time amount for a Universal Router 2.3.0+ route. The router staticcalls
+ * `resolver.resolveAmount(context)` (`IAmountResolver`) when the route runs; a resolver that
+ * reverts, returns short data, or returns zero fails the route.
+ */
+export interface AmountResolution {
+  /** The `IAmountResolver` contract to read. */
+  resolver: Address
+  /** Resolver-defined bytes baked into the route; each resolver documents its own encoding. */
+  context: Hex
+}
 
 /** A Universal Router command plan, as the margin flows consume it. */
 export interface UniversalRouterRoute {
@@ -49,15 +70,32 @@ export interface UniversalRouterRoute {
   inputs: Hex[]
 }
 
+/**
+ * The exact output to buy: a fixed `amountOut`, or `resolveAmountOut` to fix it when the route runs
+ * (Universal Router 2.3.0+, so a margin router that calls `executeNested`). The margin router still
+ * asserts its own delivery floor
+ * (`collateralToBuy` on an increase, `debtToRepay` or the live debt on a decrease), so a resolved
+ * amount below that floor reverts the position call.
+ */
+export type ExactOutAmount =
+  | {
+      /** uint128. The exact output to buy (the router asserts the account received it). */
+      amountOut: bigint
+      resolveAmountOut?: undefined
+    }
+  | {
+      amountOut?: undefined
+      /** Resolve the exact output onchain: the route starts with a `RESOLVE` command. */
+      resolveAmountOut: AmountResolution
+    }
+
 /** Inputs shared by the exact-output route builders. */
-export interface ExactOutRouteParams {
+export type ExactOutRouteParams = ExactOutAmount & {
   poolKey: PoolKey
   /** The currency the route spends (the margin router flash-takes and funds it). Always an ERC-20. */
   input: Address
   /** The currency the route buys. Always an ERC-20. */
   output: Address
-  /** uint128. The exact output to buy (the router asserts the account received it). */
-  amountOut: bigint
   /** uint128. The route's inner input cap; pass the position call's `maxDebtIn`/`maxCollateralIn`. */
   amountInMaximum: bigint
   /** The bought output's destination: the caller's MarginAccount. */
@@ -103,12 +141,14 @@ export function buildV4ExactOutRoute(p: ExactOutRouteParams & { weth9?: Address 
     throw new MarginSdkError('MARKET_MISMATCH', 'input and output must be the two currencies of poolKey')
   }
 
+  const amountOut = routeAmountOut(p)
+
   // The embedded v4 plan: exact-output swap, settle the input from the UR's caller (the margin
   // router, via Permit2), take the bought output to the account.
-  return {
+  return withResolution(p, {
     commands: numberToHex(UR_COMMAND_V4_SWAP, { size: 1 }),
     inputs: [
-      encodeV4ExactOutSwap(p, {
+      encodeV4ExactOutSwap(p, amountOut, {
         zeroForOne: inputIsZero,
         settleCurrency: p.input,
         payerIsUser: true,
@@ -116,7 +156,7 @@ export function buildV4ExactOutRoute(p: ExactOutRouteParams & { weth9?: Address 
         takeRecipient: p.recipient,
       }),
     ],
-  }
+  })
 }
 
 /**
@@ -149,10 +189,13 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
   if (!sellsWeth && !buysWeth) {
     throw new MarginSdkError('MARKET_MISMATCH', 'one of input/output must be weth9 and the other poolKey.currency1')
   }
-  const amountInMaximum = toUint128(p.amountInMaximum, 'amountInMaximum')
+  const amountOut = routeAmountOut(p)
 
   if (sellsWeth) {
-    return {
+    // PERMIT2_TRANSFER_FROM moves an exact amount, which the Universal Router would read as the
+    // resolved amount if it equalled the sentinel; here it is the cap, so it must stay literal
+    const amountInMaximum = toLiteralRouteAmount(p.amountInMaximum, 'amountInMaximum')
+    return withResolution(p, {
       commands: concatHex([
         numberToHex(UR_COMMAND_PERMIT2_TRANSFER_FROM, { size: 1 }),
         numberToHex(UR_COMMAND_UNWRAP_WETH, { size: 1 }),
@@ -164,7 +207,7 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
         // the pull above already fixes the balance, so no unwrap minimum is asserted (the same bytes
         // as the periphery's fork-tested helper)
         encodeAbiParameters(RECIPIENT_AMOUNT_ABI, [ADDRESS_THIS, 0n]),
-        encodeV4ExactOutSwap(p, {
+        encodeV4ExactOutSwap(p, amountOut, {
           zeroForOne: true,
           settleCurrency: zeroAddress,
           payerIsUser: false,
@@ -173,21 +216,79 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
         }),
         encodeAbiParameters(RECIPIENT_AMOUNT_ABI, [MSG_SENDER, CONTRACT_BALANCE]),
       ],
-    }
+    })
   }
-  return {
+  // WRAP_ETH's amount maps through the resolved register like the swap's, so a resolved route wraps
+  // exactly what it bought
+  return withResolution(p, {
     commands: concatHex([numberToHex(UR_COMMAND_V4_SWAP, { size: 1 }), numberToHex(UR_COMMAND_WRAP_ETH, { size: 1 })]),
     inputs: [
-      encodeV4ExactOutSwap(p, {
+      encodeV4ExactOutSwap(p, amountOut, {
         zeroForOne: false,
         settleCurrency: p.input,
         payerIsUser: true,
         takeCurrency: zeroAddress,
         takeRecipient: ADDRESS_THIS,
       }),
-      encodeAbiParameters(RECIPIENT_AMOUNT_ABI, [p.recipient, toUint128(p.amountOut, 'amountOut')]),
+      encodeAbiParameters(RECIPIENT_AMOUNT_ABI, [p.recipient, amountOut]),
     ],
+  })
+}
+
+/** Encodes a Universal Router `RESOLVE` input: `abi.encode(resolver, context)`. */
+export function encodeResolveInput(resolution: AmountResolution): Hex {
+  validateAddress(resolution.resolver, 'resolver')
+  if (isAddressEqual(resolution.resolver, zeroAddress)) {
+    throw new MarginSdkError('INVALID_INPUT', 'resolver must be an IAmountResolver contract, not the zero address')
   }
+  return encodeAbiParameters(RESOLVE_ABI, [resolution.resolver, resolution.context])
+}
+
+/**
+ * Prepends a `RESOLVE` command to a Universal Router route, so the route's amount fields set to
+ * {@link USE_RESOLVED_AMOUNT} read the resolver's result. For routes built outside this module (for
+ * example with the universal-router-sdk); the builders here do it through `resolveAmountOut`.
+ * Requires a Universal Router 2.3.0 or later, so only a margin router that calls `executeNested`
+ * can run it.
+ */
+export function prependResolve(route: UniversalRouterRoute, resolution: AmountResolution): UniversalRouterRoute {
+  return {
+    commands: concatHex([numberToHex(UR_COMMAND_RESOLVE, { size: 1 }), route.commands]),
+    inputs: [encodeResolveInput(resolution), ...route.inputs],
+  }
+}
+
+/** The exact-output amount to encode: the sentinel when resolving onchain, else the literal amount. */
+function routeAmountOut(p: ExactOutRouteParams): bigint {
+  if (p.resolveAmountOut !== undefined) {
+    if (p.amountOut !== undefined) {
+      throw new MarginSdkError('INVALID_INPUT', 'pass amountOut or resolveAmountOut, not both')
+    }
+    return USE_RESOLVED_AMOUNT
+  }
+  if (p.amountOut === undefined) {
+    throw new MarginSdkError('INVALID_INPUT', 'amountOut is required unless resolveAmountOut is set')
+  }
+  return toLiteralRouteAmount(p.amountOut, 'amountOut')
+}
+
+function withResolution(p: ExactOutRouteParams, route: UniversalRouterRoute): UniversalRouterRoute {
+  return p.resolveAmountOut === undefined ? route : prependResolve(route, p.resolveAmountOut)
+}
+
+/**
+ * A uint128 amount the Universal Router moves exactly. `type(uint128).max` is rejected: 2.3.0+ reads
+ * it as {@link USE_RESOLVED_AMOUNT} and reverts `ResolvedAmountUnset` without a `RESOLVE`.
+ */
+function toLiteralRouteAmount(amount: bigint, label: string): bigint {
+  const value = toUint128(amount, label)
+  if (value === USE_RESOLVED_AMOUNT) {
+    throw new MarginSdkError(
+      'AMOUNT_OVERFLOW',
+      `${label} is type(uint128).max, which Universal Router 2.3.0+ reads as USE_RESOLVED_AMOUNT; use resolveAmountOut for an execution-time amount`
+    )
+  }
+  return value
 }
 
 function validateRouteParties(p: ExactOutRouteParams): void {
@@ -206,6 +307,7 @@ function validateRouteParties(p: ExactOutRouteParams): void {
  */
 function encodeV4ExactOutSwap(
   p: ExactOutRouteParams,
+  amountOut: bigint,
   leg: { zeroForOne: boolean; settleCurrency: Address; payerIsUser: boolean; takeCurrency: Address; takeRecipient: Address }
 ): Hex {
   const v4Actions = concatHex([
@@ -220,7 +322,7 @@ function encodeV4ExactOutSwap(
         {
           poolKey: p.poolKey,
           zeroForOne: leg.zeroForOne,
-          amountOut: toUint128(p.amountOut, 'amountOut'),
+          amountOut,
           amountInMaximum: toUint128(p.amountInMaximum, 'amountInMaximum'),
           minHopPriceX36: p.minHopPriceX36 ?? 0n,
           hookData: p.hookData ?? '0x',
