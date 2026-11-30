@@ -2,8 +2,8 @@
  * GENERATED FILE — DO NOT EDIT.
  *
  * Forge-generated ABI bindings for the margin trading periphery.
- * Pinned to v4-periphery commit dce24b92188c471deb9f3645c1cfe428bcf6d699
- * (https://github.com/Uniswap/v4-periphery/commit/dce24b92188c471deb9f3645c1cfe428bcf6d699)
+ * Pinned to v4-periphery commit 0554d4bae9df94a99d9e203e5858a3c8d96114b8
+ * (https://github.com/Uniswap/v4-periphery/commit/0554d4bae9df94a99d9e203e5858a3c8d96114b8)
  *
  * Regenerate with `bun run regenerate:abis`; CI verifies the bindings against a fresh build of
  * the pinned commit via `bun run check:abis`. LENDING_ADAPTER_ABI is the venue-agnostic surface:
@@ -16,7 +16,7 @@ import { type Abi } from 'viem'
 /** The v4-periphery source this file was generated from. */
 export const V4_PERIPHERY_PIN = {
   repository: 'Uniswap/v4-periphery',
-  commit: 'dce24b92188c471deb9f3645c1cfe428bcf6d699',
+  commit: '0554d4bae9df94a99d9e203e5858a3c8d96114b8',
 } as const
 
 /** src/MarginRouter.sol:MarginRouter */
@@ -172,7 +172,7 @@ export const MARGIN_ROUTER_ABI = [
   {
     type: 'function',
     name: 'createAccount',
-    stateMutability: 'nonpayable',
+    stateMutability: 'payable',
     inputs: [
       {
         type: 'address',
@@ -193,7 +193,7 @@ export const MARGIN_ROUTER_ABI = [
   {
     type: 'function',
     name: 'decreasePosition',
-    stateMutability: 'nonpayable',
+    stateMutability: 'payable',
     inputs: [
       {
         type: 'tuple',
@@ -591,6 +591,11 @@ export const MARGIN_ROUTER_ABI = [
       },
       {
         type: 'address',
+        name: 'adapter',
+        indexed: true,
+      },
+      {
+        type: 'address',
         name: 'collateral',
         indexed: false,
       },
@@ -634,6 +639,11 @@ export const MARGIN_ROUTER_ABI = [
       {
         type: 'address',
         name: 'account',
+        indexed: true,
+      },
+      {
+        type: 'address',
+        name: 'adapter',
         indexed: true,
       },
       {
@@ -701,6 +711,11 @@ export const MARGIN_ROUTER_ABI = [
       {
         type: 'address',
         name: 'account',
+        indexed: true,
+      },
+      {
+        type: 'address',
+        name: 'adapter',
         indexed: true,
       },
       {
@@ -777,6 +792,11 @@ export const MARGIN_ROUTER_ABI = [
       },
       {
         type: 'address',
+        name: 'adapter',
+        indexed: true,
+      },
+      {
+        type: 'address',
         name: 'collateral',
         indexed: false,
       },
@@ -834,6 +854,20 @@ export const MARGIN_ROUTER_ABI = [
       {
         type: 'address',
         name: 'account',
+      },
+    ],
+  },
+  {
+    type: 'error',
+    name: 'CollateralBelowSnapshot',
+    inputs: [
+      {
+        type: 'uint256',
+        name: 'balanceBefore',
+      },
+      {
+        type: 'uint256',
+        name: 'balanceAfter',
       },
     ],
   },
@@ -2061,6 +2095,16 @@ export const MORPHO_LENDING_ADAPTER_ABI = [
     type: 'error',
     name: 'MathOverflowedMulDiv',
     inputs: [],
+  },
+  {
+    type: 'error',
+    name: 'RepayBelowOneShare',
+    inputs: [
+      {
+        type: 'uint256',
+        name: 'amount',
+      },
+    ],
   },
   {
     type: 'error',
