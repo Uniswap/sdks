@@ -4,7 +4,7 @@
  * open a 2x long WETH/USDC, verify events and health, add collateral, add leverage with no new
  * equity, partially delever, then fully close and collect the residual.
  */
-import { parseUnits } from 'viem'
+import { type Address, parseUnits } from 'viem'
 
 import { type Ctx, withAnvil } from './lib/env'
 import {
@@ -115,6 +115,7 @@ export async function run(ctx: Ctx): Promise<void> {
   const created = routerEvent<{ owner: string; account: string; subId: bigint }>(openReceipt, 'AccountCreated')
   assert(created?.account === predicted, 'AccountCreated emitted for the predicted address')
   const increased = routerEvent<{
+    adapter: Address
     equity: bigint
     collateralBought: bigint
     debtDrawn: bigint
@@ -125,6 +126,8 @@ export async function run(ctx: Ctx): Promise<void> {
     healthFactorWad: bigint
   }>(openReceipt, 'PositionIncreased')
   assert(increased !== undefined, 'PositionIncreased emitted')
+  // every position event names the adapter its figures come from; indexers accept only trusted ones
+  assert(increased!.adapter.toLowerCase() === adapter.toLowerCase(), 'PositionIncreased names the adapter')
   assert(
     increased!.equity === equity && increased!.collateralBought === collateralToBuy,
     'event amounts match the request'

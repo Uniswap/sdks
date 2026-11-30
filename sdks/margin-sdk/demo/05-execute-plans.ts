@@ -102,6 +102,10 @@ export async function run(ctx: Ctx): Promise<void> {
   const snapshots = parseEventLogs({ abi: MARGIN_ROUTER_ABI, logs: openReceipt.logs, eventName: 'PositionUpdated' })
   // one snapshot after the supply and one after the borrow; the LAST one is the resulting state
   assert(snapshots.length === 2, 'PositionUpdated snapshot emitted per mutation (indexers need no extra RPC)')
+  assert(
+    snapshots.every((log) => log.args.adapter.toLowerCase() === adapter.toLowerCase()),
+    'every snapshot names the adapter its figures come from'
+  )
 
   let position = await getPosition(ctx.publicClient, { adapter, account, market })
   assert(
