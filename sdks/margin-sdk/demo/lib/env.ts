@@ -27,7 +27,7 @@ import {
   getMarginAddresses,
   toPoolKey,
 } from '../../src'
-import { restoreAaveV3Collateral, seedMorphoLiquidity } from './helpers'
+import { liftAaveV3DebtBorrowCap, restoreAaveV3Collateral, seedMorphoLiquidity } from './helpers'
 
 // The live Morpho Blue WETH/USDC 86% LLTV market `longMarket` targets (verified onchain against
 // `Morpho.market(id)`; mirrors v4-periphery `test/fork/MorphoLendingAdapter.fork.t.sol`).
@@ -224,7 +224,8 @@ const MORPHO_SEED_USDC = 1_000_000n * 10n ** 6n
  * Boots a fork, funds the deployer with gas ETH, resolves the Universal Router (deploying one
  * from the pinned v4-periphery build if none is supplied), applies the fork fixtures the flows
  * need regardless of the live venue state (idle liquidity in the long market, a nonzero LTV on
- * the Aave v3 short collateral), runs `fn`, and tears the fork down.
+ * the Aave v3 short collateral, headroom under the Aave v3 short debt's borrow cap), runs `fn`,
+ * and tears the fork down.
  */
 export async function withAnvil(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
   const { rpcUrl, proc } = await startAnvil()
@@ -234,6 +235,7 @@ export async function withAnvil(fn: (ctx: Ctx) => Promise<void>): Promise<void> 
     const universalRouter = await resolveUniversalRouter(ctx)
     await seedMorphoLiquidity(ctx, MORPHO_SEED_USDC)
     await restoreAaveV3Collateral(ctx)
+    await liftAaveV3DebtBorrowCap(ctx)
     await fn({ ...ctx, universalRouter })
   } finally {
     proc.kill()

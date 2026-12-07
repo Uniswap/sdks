@@ -18,6 +18,7 @@ import { mainnet } from 'viem/chains'
 
 import { type Ctx, V4_QUOTER } from './env'
 import {
+  AAVE_LENDING_ADAPTER_ABI,
   LENDING_ADAPTER_ABI,
   MARGIN_ROUTER_ABI,
   MAX_UINT160,
@@ -279,7 +280,31 @@ const AAVE_V3_POOL_CONFIGURATOR_ABI = [
     ],
     outputs: [],
   },
+  {
+    type: 'function',
+    name: 'setBorrowCap',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'asset', type: 'address' },
+      { name: 'newBorrowCap', type: 'uint256' },
+    ],
+    outputs: [],
+  },
 ] as const
+
+const AAVE_V3_DATA_PROVIDER_TOTAL_DEBT_ABI = [
+  {
+    type: 'function',
+    name: 'getTotalDebt',
+    stateMutability: 'view',
+    inputs: [{ name: 'asset', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const
+
+/** Bits 80-115 of an Aave v3 reserve configuration: the borrow cap in whole tokens (0 = uncapped). */
+const AAVE_V3_BORROW_CAP_SHIFT = 80n
+const AAVE_V3_BORROW_CAP_MASK = (1n << 36n) - 1n
 
 /**
  * Restores a nonzero LTV on the short market's collateral reserve in Aave v3 when governance has
@@ -336,6 +361,52 @@ export async function restoreAaveV3Collateral(ctx: Ctx): Promise<void> {
   const receipt = await ctx.publicClient.waitForTransactionReceipt({ hash })
   if (receipt.status !== 'success') throw new Error('restoring the Aave v3 collateral LTV on the fork failed')
   note(`Aave v3 ${collateral} LTV restored to ${AAVE_V3_USDC_LTV_BPS} bps on the fork (governance has it at zero)`)
+}
+
+/**
+ * Lifts the Aave v3 borrow cap on the short market's debt reserve when it binds: a reserve whose
+ * outstanding debt is at or above its cap (governance can lower a cap below the live debt) rejects
+ * every new borrow with `BorrowCapExceeded`, and the demo shorts and the hedge open exactly such a
+ * borrow. The impersonated pool admin sets the cap to zero (uncapped) on the fork only. A no-op
+ * while the reserve is uncapped or has headroom.
+ */
+export async function liftAaveV3DebtBorrowCap(ctx: Ctx): Promise<void> {
+  const adapter = ctx.addresses.lendingAdapters.aaveV3?.[0]
+  if (!adapter) return
+  const debt = ctx.shortMarket.debt
+  const read = ctx.publicClient.readContract.bind(ctx.publicClient)
+  const pool = await read({ address: adapter, abi: LENDING_ADAPTER_ABI, functionName: 'lendingProtocol' })
+  const { data } = await read({ address: pool, abi: AAVE_V3_POOL_ABI, functionName: 'getConfiguration', args: [debt] })
+  const borrowCap = (data >> AAVE_V3_BORROW_CAP_SHIFT) & AAVE_V3_BORROW_CAP_MASK
+  if (borrowCap === 0n) return
+  const dataProvider = await read({ address: adapter, abi: AAVE_LENDING_ADAPTER_ABI, functionName: 'dataProvider' })
+  const totalDebt = await read({
+    address: dataProvider,
+    abi: AAVE_V3_DATA_PROVIDER_TOTAL_DEBT_ABI,
+    functionName: 'getTotalDebt',
+    args: [debt],
+  })
+  const decimals = await read({ address: debt, abi: erc20Abi, functionName: 'decimals' })
+  // the cap is in whole tokens; leave a whole token of margin for the demo borrows
+  if (totalDebt / 10n ** BigInt(decimals) + 1n < borrowCap) return
+
+  const provider = await read({ address: pool, abi: AAVE_V3_POOL_ABI, functionName: 'ADDRESSES_PROVIDER' })
+  const configurator = await read({
+    address: provider,
+    abi: AAVE_V3_ADDRESSES_PROVIDER_ABI,
+    functionName: 'getPoolConfigurator',
+  })
+  await ctx.testClient.setBalance({ address: AAVE_V3_POOL_ADMIN, value: 10n ** 18n })
+  const admin = createWalletClient({ chain: mainnet, transport: http(ctx.rpcUrl), account: AAVE_V3_POOL_ADMIN })
+  const hash = await admin.writeContract({
+    address: configurator,
+    abi: AAVE_V3_POOL_CONFIGURATOR_ABI,
+    functionName: 'setBorrowCap',
+    args: [debt, 0n],
+  })
+  const receipt = await ctx.publicClient.waitForTransactionReceipt({ hash })
+  if (receipt.status !== 'success') throw new Error('lifting the Aave v3 borrow cap on the fork failed')
+  note(`Aave v3 ${debt} borrow cap (${borrowCap}) is at or below its debt; lifted on the fork`)
 }
 
 /**
