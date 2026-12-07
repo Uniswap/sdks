@@ -465,16 +465,17 @@ claimable by the next caller). The planner enforces the structural rules it can 
 
 Resolved via `getMarginAddresses(chainId)`. The suite is deployed on Ethereum mainnet (1), Base
 (8453), Arbitrum One (42161) and Robinhood Chain (4663) at the **same addresses on every chain**
-(the 2026-11-19 CreateX CREATE3 deployment, v4-periphery commit `dce24b92`):
+(the 2026-12-01 CreateX CREATE3 deployment of the OpenZeppelin diff audit fixes, v4-periphery
+`sherlock-fixes` `aebaabcf`):
 
 | Contract                     | Address                                      | Deployed on                 |
 | ---------------------------- | -------------------------------------------- | --------------------------- |
-| MarginRouter                 | `0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084` | all four                    |
-| MarginAccount implementation | `0x0000000059D9B1aF8Aff1197dCd58c516E3C51ef` | all four                    |
-| MorphoLendingAdapter         | `0x00000000726B1941Ab9aE01f701428dDF556eCaE` | all four                    |
+| MarginRouter                 | `0x000000000291f27af8FCFC5ba9998398EAbDB6A8` | all four                    |
+| MarginAccount implementation | `0x00000000E592104c3fD8802184e36b3E21b3167a` | all four                    |
+| MorphoLendingAdapter         | `0x000000006cEcF4ed693de06e4B3538Fc6ce8b4ea` | all four                    |
 | AaveLendingAdapter (v3)      | `0x0000000099e0dA20B62Bce6A0486522902d0db6D` | mainnet, Base, Arbitrum One |
 | AaveV4LendingAdapter         | `0x0000000069fAdFCb9dd203fb8EA34Aea3e0c7e2B` | mainnet                     |
-| CompoundV3LendingAdapter     | `0x00000000E7b8e964b29954cD7E28E14B09555de0` | mainnet, Base, Arbitrum One |
+| CompoundV3LendingAdapter     | `0x00000000e119c054270f2c2e1b3CBd24D4EbC692` | mainnet, Base, Arbitrum One |
 
 An adapter exists on a chain only where its venue does, and `lendingAdapters` lists exactly those.
 Robinhood Chain has Morpho Blue only (neither Aave nor Compound is deployed there yet), so its stack
@@ -484,16 +485,18 @@ address everywhere, an owner's account addresses are the same on every chain.
 
 The **Universal Router is deliberately not in this table**: it is a per-call parameter of the
 position flows, so callers pick the deployment their route targets. It must run `V4_SWAP` inside
-the margin router's own PoolManager unlock, the way the margin router calls it. The suite in this
-table calls `execute`, so it needs a Universal Router that nests without an opt-in (universal-router
-#491). Margin routers built from v4-periphery `69033762` onward call `executeNested` instead and need
-Universal Router 2.3.0 or later, which plain `execute` callers cannot use (it reverts
-`NestedExecutionNotPermitted`). Route-level `RESOLVE` (`resolveAmountOut`, `prependResolve`) also needs
-2.3.0, so it is usable only with an `executeNested` margin router.
+the margin router's own PoolManager unlock, the way the margin router calls it. The router in this
+table calls `executeNested`, so it needs Universal Router 2.3.0 or later; the earlier unlock-aware
+build (universal-router #491, e.g. mainnet `0x58c7d013Ffa6e77b89282Fd7A64E12a4583A16AA`) has no
+`executeNested` and does not work with it. Route-level `RESOLVE` (`resolveAmountOut`,
+`prependResolve`) also needs 2.3.0. Until the official 2.3.0 release is deployed, a temporary,
+unaudited 2.3.0 build (universal-router `f9b7af8`) for testing sits at
+`0x000000006783f81d94E13BbC0A0b530d97E02913` on all four chains.
 
 The SDK's ABIs, selectors, and account derivation are test-anchored against this live deployment
 (see `src/*.test.ts`). The 2026-10-22 mainnet suite (router
-`0x0000000000890d0ee01040c8855A0423e37c757B`) stays live for the positions opened there; this SDK
+`0x0000000000890d0ee01040c8855A0423e37c757B`) and the 2026-11-19 suite (router
+`0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084`) stay live for the positions opened there; this SDK
 version targets the new suite.
 
 > The margin contracts ([v4-periphery#563](https://github.com/Uniswap/v4-periphery/pull/563)) are

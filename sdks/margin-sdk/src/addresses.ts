@@ -35,17 +35,20 @@ const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
 
 /**
  * The suite's contracts, at the same address on every supported chain. The `DeployMargin.s.sol`
- * deployment of 2026-11-19 (v4-periphery commit dce24b92188c471deb9f3645c1cfe428bcf6d699) goes
+ * deployment of 2026-12-01 (v4-periphery `sherlock-fixes` aebaabcf, the OpenZeppelin diff audit
+ * fixes; deploy config commit 5004ea7e) goes
  * through CreateX's CREATE3 path with salts permissioned to the deployer, so an address depends on
  * neither the chain nor the per-chain constructor arguments. Verified onchain after the deploy:
- * code at every address, and the router's immutables and every adapter's venue read back per chain.
+ * code at every address, runtime byte-identical to the build (immutables masked), and the router's
+ * immutables and every adapter's venue read back per chain. The two Aave adapters compile to the same
+ * bytecode as the 2026-11-19 deployment and keep those addresses.
  */
-const MARGIN_ROUTER = getAddress('0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084')
-const MARGIN_ACCOUNT_IMPLEMENTATION = getAddress('0x0000000059D9B1aF8Aff1197dCd58c516E3C51ef')
-const MORPHO_LENDING_ADAPTER = getAddress('0x00000000726B1941Ab9aE01f701428dDF556eCaE')
+const MARGIN_ROUTER = getAddress('0x000000000291f27af8FCFC5ba9998398EAbDB6A8')
+const MARGIN_ACCOUNT_IMPLEMENTATION = getAddress('0x00000000E592104c3fD8802184e36b3E21b3167a')
+const MORPHO_LENDING_ADAPTER = getAddress('0x000000006cEcF4ed693de06e4B3538Fc6ce8b4ea')
 const AAVE_LENDING_ADAPTER = getAddress('0x0000000099e0dA20B62Bce6A0486522902d0db6D')
 const AAVE_V4_LENDING_ADAPTER = getAddress('0x0000000069fAdFCb9dd203fb8EA34Aea3e0c7e2B')
-const COMPOUND_V3_LENDING_ADAPTER = getAddress('0x00000000E7b8e964b29954cD7E28E14B09555de0')
+const COMPOUND_V3_LENDING_ADAPTER = getAddress('0x00000000e119c054270f2c2e1b3CBd24D4EbC692')
 
 /**
  * All deployed margin stacks, keyed by numeric chain id. An adapter is listed only where its venue
@@ -54,17 +57,18 @@ const COMPOUND_V3_LENDING_ADAPTER = getAddress('0x00000000E7b8e964b29954cD7E28E1
  * v4); Robinhood Chain has Morpho Blue only, so its stack is the router, the account
  * implementation and the Morpho adapter until another venue launches there.
  *
- * Deploy blocks: mainnet 26450629-26450670, Base 59594629-59594630, Arbitrum One
- * 525681421-525681429, Robinhood Chain 118399702-118399756. This supersedes the 2026-10-22 mainnet
- * suite (router `0x0000000000890d0ee01040c8855A0423e37c757B`), which stays live for the positions
- * opened there; this SDK version is bound to the new suite's ABI.
+ * Deploy blocks: mainnet 26536224-26536227, Base 64746774-64746805, Arbitrum One
+ * 529193716-529193740, Robinhood Chain 127451420-127451466. This supersedes the 2026-11-19 suite
+ * (router `0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084`) and the 2026-10-22 mainnet suite (router
+ * `0x0000000000890d0ee01040c8855A0423e37c757B`), which stay live for the positions opened there;
+ * this SDK version is bound to the new suite's ABI (the position events gained an indexed
+ * `adapter`, so their topic0 hashes differ from the older suites').
  *
  * The Universal Router is deliberately NOT part of this record: it is a per-call parameter
  * (`IncreaseParams`/`DecreaseParams`/`ROUTE_SWAP`) so callers pick the deployment their route
- * targets. It must run `V4_SWAP` inside the margin router's own PoolManager unlock: the suite
- * here calls `execute` and needs a Universal Router that nests without an opt-in (universal-router
- * #491); margin routers built from v4-periphery `69033762` onward call `executeNested` and need
- * Universal Router 2.3.0 or later.
+ * targets. It must run `V4_SWAP` inside the margin router's own PoolManager unlock: the router here
+ * calls `executeNested` and needs Universal Router 2.3.0 or later (the 2026-11-19 suite called
+ * `execute` and needed the #491 build, which 2.3.0 does not serve).
  */
 export const MARGIN_ADDRESSES: Partial<Record<number, MarginAddresses>> = {
   [SupportedChainId.MAINNET]: {

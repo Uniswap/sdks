@@ -18,20 +18,20 @@ const IMPL = MAINNET.marginAccountImplementation
 
 /**
  * Ground truth: `MarginRouter.accountOf(owner, subId)` read from the live router
- * (0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084, the 2026-11-19 CreateX deployment) on mainnet and
- * on Base on 2026-11-19, with identical results: the router and the implementation have the same
+ * (0x000000000291f27af8FCFC5ba9998398EAbDB6A8, the 2026-12-01 CreateX deployment) on mainnet and
+ * on Base on 2026-12-07, with identical results: the router and the implementation have the same
  * address on every chain, so an owner's accounts do too.
  */
 const ONCHAIN_VECTORS: ReadonlyArray<[Address, bigint, Address]> = [
-  ['0x0000000000000000000000000000000000000001', 0n, '0x9837854643Dc484ab70Bfcb38303C37C32b8Ba60'],
-  ['0x0000000000000000000000000000000000000001', 1n, '0xf1CB2E26a2252A11C523a2bBFdC58163ed032FFd'],
-  ['0x0000000000000000000000000000000000000001', 42n, '0xE67d94c1bd38b94699432D7b20825AD416Dc118b'],
-  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 0n, '0x04D064Ef7fbdDDC4377B5D8e9f9B24EA20fDB9D4'],
-  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 1n, '0x95b70Fb0f92B44917119609e1cAff3325AF755cd'],
-  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 42n, '0x55580B30B80db8fab31D1ef776b6f55F6f1c9353'],
-  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 0n, '0x20B7857744837d0645e00A92D7Db8F32a99B5A5e'],
-  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 1n, '0xEF5B0F0C3Bd5Eee9Ee06d93edF49441c71DfD8d2'],
-  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 42n, '0x1E5FF97de7D18661121c5822E8C71896c878A4c2'],
+  ['0x0000000000000000000000000000000000000001', 0n, '0x8249697214eCC9c7E3E28e3CCD2A0eFF02e21cd9'],
+  ['0x0000000000000000000000000000000000000001', 1n, '0x0655cc9B22b8B3953EAa70FDE4373b54065e04e3'],
+  ['0x0000000000000000000000000000000000000001', 42n, '0x53Bf5EF84b4943C705A2e5d39b69f983098B71b3'],
+  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 0n, '0xfC362365Ab27959d752Cd466B68D4D8F226C2f7C'],
+  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 1n, '0x659F4991cfd798B252BD70A25a68964e34D43627'],
+  ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 42n, '0xF4e3F37bcf62f55c662EBECE8b570d610eA34bea'],
+  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 0n, '0x8e33C2a26ebfD7975C5376F467055a73f121B7B6'],
+  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 1n, '0x489400E187637036698e2b3e3B4eB091DfF9cF57'],
+  ['0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', 42n, '0x0709beE21f4c2E9556E48550655F45CA58B4143e'],
 ]
 
 describe('predictMarginAccountAddress', () => {
@@ -45,20 +45,20 @@ describe('predictMarginAccountAddress', () => {
 
   test('getMarginAccountAddress resolves the mainnet deployment', () => {
     expect(getMarginAccountAddress(1, '0x0000000000000000000000000000000000000001', 42n)).toBe(
-      '0xE67d94c1bd38b94699432D7b20825AD416Dc118b'
+      '0x53Bf5EF84b4943C705A2e5d39b69f983098B71b3'
     )
   })
 
   test('getMarginAccountAddress defaults subId to 0', () => {
     expect(getMarginAccountAddress(1, '0x0000000000000000000000000000000000000001')).toBe(
-      '0x9837854643Dc484ab70Bfcb38303C37C32b8Ba60'
+      '0x8249697214eCC9c7E3E28e3CCD2A0eFF02e21cd9'
     )
   })
 
   test('getMarginAccountAddress gives the same account on every deployed chain', () => {
     for (const chainId of [SupportedChainId.BASE, SupportedChainId.ARBITRUM_ONE, SupportedChainId.ROBINHOOD_CHAIN]) {
       expect(getMarginAccountAddress(chainId, '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', 1n)).toBe(
-        '0x95b70Fb0f92B44917119609e1cAff3325AF755cd'
+        '0x659F4991cfd798B252BD70A25a68964e34D43627'
       )
     }
   })
