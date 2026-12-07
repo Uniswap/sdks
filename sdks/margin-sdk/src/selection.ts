@@ -37,7 +37,7 @@ import { type Market } from './types.js'
  * emits daily and the app refreshes from chain at open time.
  */
 
-export type Venue = 'MORPHO' | 'AAVE_V3' | 'AAVE_V4' | 'COMPOUND_V3'
+export type Venue = 'MORPHO' | 'AAVE_V3' | 'AAVE_V4' | 'COMPOUND_V3' | 'SPARK_LEND'
 
 /** One routable lending market for a `(collateral, debt)` pair, as a point-in-time snapshot. */
 export interface MarketCandidate {

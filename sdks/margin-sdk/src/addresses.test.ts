@@ -23,14 +23,23 @@ describe('addresses', () => {
     }
   })
 
-  test('mainnet stack resolves with all four deployed venues', () => {
+  test('mainnet stack resolves with all five deployed venues', () => {
     const mainnet = getMarginAddresses(SupportedChainId.MAINNET)
     expect(mainnet).toBeDefined()
     expect(mainnet!.lendingAdapters.morphoBlue).toBeDefined()
     expect(mainnet!.lendingAdapters.aaveV3).toBeDefined()
     expect(mainnet!.lendingAdapters.aaveV4).toBeDefined()
     expect(mainnet!.lendingAdapters.compoundV3).toBeDefined()
+    expect(mainnet!.lendingAdapters.sparkLend).toEqual([getAddress('0x000000007C0a502526D37C7B9848451d1cBE6443')])
     expect(isMarginSupportedChain(1)).toBe(true)
+  })
+
+  test('SparkLend is mainnet only and is a separate adapter from Aave v3', () => {
+    const mainnet = getMarginAddresses(SupportedChainId.MAINNET)!
+    expect(mainnet.lendingAdapters.sparkLend![0]).not.toBe(mainnet.lendingAdapters.aaveV3![0])
+    for (const chainId of [SupportedChainId.BASE, SupportedChainId.ARBITRUM_ONE, SupportedChainId.ROBINHOOD_CHAIN]) {
+      expect(getMarginAddresses(chainId)!.lendingAdapters.sparkLend).toBeUndefined()
+    }
   })
 
   test('Base and Arbitrum One have Morpho Blue, Aave v3 and Compound v3, no Aave v4', () => {

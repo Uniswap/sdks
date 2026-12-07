@@ -3,7 +3,7 @@
 A framework-agnostic TypeScript SDK for the **Uniswap v4 margin trading periphery**: open, manage,
 and close leveraged spot positions built from a **Universal Router** swap (sourcing v2/v3/v4
 liquidity) composed with a borrow/supply against an external lending venue — **Morpho Blue,
-Aave v3, Aave v4, or Compound v3** — all behind one `MarginRouter`.
+Aave v3, SparkLend, Aave v4, or Compound v3** — all behind one `MarginRouter`.
 
 The SDK covers:
 
@@ -349,7 +349,7 @@ const shortRoute = buildV4ExactOutRoute({
   recipient: shortAccount, // getMarginAccountAddress(chainId, owner, 1n)
 })
 const params = {
-  adapter: addresses.lendingAdapters.aaveV3![0], // or aaveV4, compoundV3
+  adapter: addresses.lendingAdapters.aaveV3![0], // or sparkLend, aaveV4, compoundV3
   market: shortMarket,
   equity: parseUnits('3000', 6), // ⚠️ USDC decimals now
   collateralToBuy, // 6-decimal USDC
@@ -476,9 +476,14 @@ Resolved via `getMarginAddresses(chainId)`. The suite is deployed on Ethereum ma
 | AaveLendingAdapter (v3)      | `0x0000000099e0dA20B62Bce6A0486522902d0db6D` | mainnet, Base, Arbitrum One |
 | AaveV4LendingAdapter         | `0x0000000069fAdFCb9dd203fb8EA34Aea3e0c7e2B` | mainnet                     |
 | CompoundV3LendingAdapter     | `0x00000000e119c054270f2c2e1b3CBd24D4EbC692` | mainnet, Base, Arbitrum One |
+| SparkLend adapter            | `0x000000007C0a502526D37C7B9848451d1cBE6443` | mainnet                     |
 
 An adapter exists on a chain only where its venue does, and `lendingAdapters` lists exactly those.
-Robinhood Chain has Morpho Blue only (neither Aave nor Compound is deployed there yet), so its stack
+SparkLend is an Aave v3 fork: its adapter is the same `AaveLendingAdapter` code bound to Spark's
+PoolAddressesProvider (`0x02C3eA4e34C0cBd694D2adFa2c690EECbC1793eE`), listed under its own `sparkLend`
+key so discovery (`discoverSparkLendMarkets`) and the UI can tell Spark markets from Aave v3 ones.
+Markets are keyed by the pair alone, as on Aave v3; Spark's stablecoins are borrow-only. Robinhood
+Chain has Morpho Blue only (neither Aave nor Compound is deployed there yet), so its stack
 is the router, the account implementation and the Morpho adapter. Base's Aave v4 spoke serves
 tokenized equities and is not registered. Because the router and the implementation share one
 address everywhere, an owner's account addresses are the same on every chain.

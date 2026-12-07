@@ -15,7 +15,7 @@ import { type Market } from './types.js'
 /**
  * Market discovery: enumerates the markets each lending venue actually supports, independent of
  * the expected-cost ranking in `selection.ts` (which prices a caller-supplied `MarketCandidate`
- * snapshot rather than discovering one). Aave v3, Aave v4, and Compound v3 are discovered onchain
+ * snapshot rather than discovering one). Aave v3, SparkLend, Aave v4, and Compound v3 are discovered onchain
  * from their own reserve/asset lists; Morpho Blue has no onchain market registry (anyone can
  * permissionlessly create one with an arbitrary oracle/irm), so it is discovered from Morpho's
  * public API instead.
@@ -55,6 +55,30 @@ function marketPasses(collateral: Address, debt: Address, filter?: MarketDiscove
 export async function discoverAaveV3Markets(
   client: PublicClient,
   adapter: Address,
+  filter?: MarketDiscoveryFilter
+): Promise<DiscoveredMarket[]> {
+  return discoverAaveV3StyleMarkets(client, adapter, 'aaveV3', filter)
+}
+
+/**
+ * Discovers every (collateral, debt) pair the SparkLend adapter can route. SparkLend is an Aave v3
+ * fork and its adapter is the `AaveLendingAdapter` bound to Spark's PoolAddressesProvider, so this
+ * is Aave v3 discovery over Spark's data provider (same `getAllReservesTokens` and ten-output
+ * `getReserveConfigurationData`, verified against the live mainnet deployment), tagged `sparkLend`.
+ * Spark's stablecoins are borrow-only, so they appear only on the debt side.
+ */
+export async function discoverSparkLendMarkets(
+  client: PublicClient,
+  adapter: Address,
+  filter?: MarketDiscoveryFilter
+): Promise<DiscoveredMarket[]> {
+  return discoverAaveV3StyleMarkets(client, adapter, 'sparkLend', filter)
+}
+
+async function discoverAaveV3StyleMarkets(
+  client: PublicClient,
+  adapter: Address,
+  venue: 'aaveV3' | 'sparkLend',
   filter?: MarketDiscoveryFilter
 ): Promise<DiscoveredMarket[]> {
   const dataProvider = await client.readContract({
@@ -98,7 +122,7 @@ export async function discoverAaveV3Markets(
     for (const debt of debtEligible) {
       if (isAddressEqual(collateral, debt)) continue
       if (!marketPasses(collateral, debt, filter)) continue
-      out.push({ venue: 'aaveV3', adapter, market: { collateral, debt, data: EMPTY_MARKET_DATA } })
+      out.push({ venue, adapter, market: { collateral, debt, data: EMPTY_MARKET_DATA } })
     }
   }
   return out
@@ -373,12 +397,13 @@ export async function discoverAllMarkets(
   opts?: DiscoverAllMarketsOptions
 ): Promise<DiscoveredMarket[]> {
   const filter: MarketDiscoveryFilter = { collateralToken: opts?.collateralToken, debtToken: opts?.debtToken }
-  const { morphoBlue = [], aaveV3 = [], aaveV4 = [], compoundV3 = [] } = addresses.lendingAdapters
+  const { morphoBlue = [], aaveV3 = [], aaveV4 = [], compoundV3 = [], sparkLend = [] } = addresses.lendingAdapters
   const tasks: Promise<DiscoveredMarket[]>[] = [
     ...morphoBlue.map((adapter) => discoverMorphoMarkets(chainId, adapter, { ...filter, ...opts?.morpho })),
     ...aaveV3.map((adapter) => discoverAaveV3Markets(client, adapter, filter)),
     ...aaveV4.map((adapter) => discoverAaveV4Markets(client, adapter, filter, opts?.aaveV4)),
     ...compoundV3.map((adapter) => discoverCompoundV3Markets(client, adapter, filter)),
+    ...sparkLend.map((adapter) => discoverSparkLendMarkets(client, adapter, filter)),
   ]
 
   const results = await Promise.all(tasks)

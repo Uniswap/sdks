@@ -3,7 +3,7 @@ import { type Address, getAddress } from 'viem'
 import { SupportedChainId } from './chains.js'
 
 /** The lending venues integrated behind `ILendingAdapter` today. */
-export type LendingVenue = 'morphoBlue' | 'aaveV3' | 'aaveV4' | 'compoundV3'
+export type LendingVenue = 'morphoBlue' | 'aaveV3' | 'aaveV4' | 'compoundV3' | 'sparkLend'
 
 /**
  * Per-chain addresses of the margin trading stack. Keyed by numeric chain id.
@@ -49,10 +49,18 @@ const MORPHO_LENDING_ADAPTER = getAddress('0x000000006cEcF4ed693de06e4B3538Fc6ce
 const AAVE_LENDING_ADAPTER = getAddress('0x0000000099e0dA20B62Bce6A0486522902d0db6D')
 const AAVE_V4_LENDING_ADAPTER = getAddress('0x0000000069fAdFCb9dd203fb8EA34Aea3e0c7e2B')
 const COMPOUND_V3_LENDING_ADAPTER = getAddress('0x00000000e119c054270f2c2e1b3CBd24D4EbC692')
+/**
+ * SparkLend is an Aave v3 fork, so its adapter is the same `AaveLendingAdapter` code bound to Spark's
+ * PoolAddressesProvider (`0x02C3eA4e34C0cBd694D2adFa2c690EECbC1793eE`, Pool
+ * `0xC13e21B648A5Ee794902342038FF3aDAB66BE987`); markets are keyed by the pair alone, exactly like
+ * Aave v3. Mainnet only (deployed 2026-12-01, block 26536321, from deploy config commit 1aa88b03).
+ * Its own venue key keeps Spark markets distinguishable from Aave v3 ones in discovery and the UI.
+ */
+const SPARK_LEND_ADAPTER = getAddress('0x000000007C0a502526D37C7B9848451d1cBE6443')
 
 /**
  * All deployed margin stacks, keyed by numeric chain id. An adapter is listed only where its venue
- * is deployed: mainnet has all four; Base and Arbitrum One have Morpho Blue, Aave v3 and Compound
+ * is deployed: mainnet has all five (SparkLend is mainnet only); Base and Arbitrum One have Morpho Blue, Aave v3 and Compound
  * v3 (Base's Aave v4 spoke serves tokenized equities and is not registered, Arbitrum has no Aave
  * v4); Robinhood Chain has Morpho Blue only, so its stack is the router, the account
  * implementation and the Morpho adapter until another venue launches there.
@@ -79,6 +87,7 @@ export const MARGIN_ADDRESSES: Partial<Record<number, MarginAddresses>> = {
       aaveV3: [AAVE_LENDING_ADAPTER],
       aaveV4: [AAVE_V4_LENDING_ADAPTER],
       compoundV3: [COMPOUND_V3_LENDING_ADAPTER],
+      sparkLend: [SPARK_LEND_ADAPTER],
     },
     permit2: PERMIT2,
     poolManager: getAddress('0x000000000004444c5dc75cB358380D2e3dE08A90'),
