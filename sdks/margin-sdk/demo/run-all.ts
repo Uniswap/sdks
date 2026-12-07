@@ -12,15 +12,19 @@ import { run as shortAave } from './03-short-aave'
 import { run as hedge } from './04-hedge-subaccounts'
 import { run as executePlans } from './05-execute-plans'
 import { run as withdrawCollateral } from './06-withdraw-collateral'
+import { run as sparkLend } from './07-long-sparklend'
 import { withAnvil } from './lib/env'
 
 await withAnvil(async (ctx) => {
-  console.log(`forked mainnet · sender ${ctx.deployer} · router ${ctx.addresses.marginRouter}`)
+  console.log(
+    `forked mainnet · sender ${ctx.deployer} · router ${ctx.addresses.marginRouter} · UR ${ctx.universalRouter}`
+  )
   await longLifecycle(ctx)
   await nativeEth(ctx)
   await shortAave(ctx)
   await hedge(ctx)
   await executePlans(ctx)
   await withdrawCollateral(ctx)
+  await sparkLend(ctx)
   console.log('\nall demo flows passed ✓')
 })

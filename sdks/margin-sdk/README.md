@@ -539,7 +539,8 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
 
 [`demo/`](./demo) contains runnable flows that validate the SDK against the live deployment on an
 anvil mainnet fork — each mirrors a v4-periphery contract test: the full long lifecycle,
-native-ETH equity, Aave v3/v4 shorts, a cross-venue delta-neutral hedge on sub-accounts, and raw
+native-ETH equity, Aave v3/v4 shorts, a cross-venue delta-neutral hedge on sub-accounts, a SparkLend
+long, and raw
 `execute` plans (including a `MarginPlanner` reconstruction of the curated open and the owner
 escape hatch). With [foundry](https://getfoundry.sh) installed:
 
