@@ -75,9 +75,8 @@ export interface Ctx {
   shortMarket: Market
   /**
    * The Universal Router the position swaps route through (a per-call parameter of the margin
-   * flows). Deployed onto the fork by `withAnvil` from the pinned v4-periphery build — so it
-   * matches the margin router that checkout builds (its `lib/universal-router`); the canonical
-   * historical mainnet deployments cannot run a `V4_SWAP` inside the margin router's unlock. Placeholder (zero) until `withAnvil` resolves it.
+   * flows). By default the live temporary Universal Router 2.3.0 the deployed router targets;
+   * see `resolveUniversalRouter` for the fallbacks. Placeholder (zero) until `withAnvil` resolves it.
    */
   universalRouter: Address
 }
@@ -112,15 +111,28 @@ export function buildCtx(rpcUrl: string): Ctx {
 }
 
 /**
- * Resolves the Universal Router the demo flows route through. `MARGIN_DEMO_UNIVERSAL_ROUTER`
- * points at an existing deployment on the fork; otherwise a fresh UR is deployed from the pinned
- * v4-periphery build's artifact (the same artifact the periphery's `MarginRouteHelpers` deploys
- * via `vm.getCode`), bound to the canonical PoolManager/Permit2/WETH9 with the v2/v3 parameters
- * zero — the demos route only over v4 pools.
+ * The temporary, unaudited Universal Router 2.3.0 (universal-router `f9b7af8`, the build the
+ * deployed margin router is tested against), deployed through CreateX at this address on every
+ * chain the suite is on (mainnet block 26542553). It has `executeNested`, which the margin router
+ * calls; replace it with the official 2.3.0 deployment once that ships.
+ */
+export const TEMPORARY_UNIVERSAL_ROUTER_2_3_0: Address = '0x000000006783f81d94E13BbC0A0b530d97E02913'
+
+/**
+ * Resolves the Universal Router the demo flows route through, in order:
+ * `MARGIN_DEMO_UNIVERSAL_ROUTER` (an existing deployment on the fork, or `deploy` to force the
+ * fallback below); the live temporary 2.3.0 deployment when the fork has its code; otherwise a
+ * fresh UR deployed from the pinned v4-periphery build's artifact (the same artifact the
+ * periphery's `MarginRouteHelpers` deploys via `vm.getCode`), bound to the canonical
+ * PoolManager/Permit2/WETH9 with the v2/v3 parameters zero — the demos route only over v4 pools.
  */
 async function resolveUniversalRouter(ctx: Ctx): Promise<Address> {
   const override = process.env.MARGIN_DEMO_UNIVERSAL_ROUTER
-  if (override) return override as Address
+  if (override && override !== 'deploy') return override as Address
+  if (!override) {
+    const code = await ctx.publicClient.getCode({ address: TEMPORARY_UNIVERSAL_ROUTER_2_3_0 })
+    if (code && code !== '0x') return TEMPORARY_UNIVERSAL_ROUTER_2_3_0
+  }
 
   const peripheryPath = process.env.V4_PERIPHERY_PATH ?? `${process.env.HOME}/dev/v4-periphery`
   const artifactPath = path.join(peripheryPath, 'foundry-out/UniversalRouter.sol/UniversalRouter.json')
@@ -221,11 +233,10 @@ export async function startAnvil(): Promise<{ rpcUrl: string; proc: Subprocess }
 const MORPHO_SEED_USDC = 1_000_000n * 10n ** 6n
 
 /**
- * Boots a fork, funds the deployer with gas ETH, resolves the Universal Router (deploying one
- * from the pinned v4-periphery build if none is supplied), applies the fork fixtures the flows
- * need regardless of the live venue state (idle liquidity in the long market, a nonzero LTV on
- * the Aave v3 short collateral, headroom under the Aave v3 short debt's borrow cap), runs `fn`,
- * and tears the fork down.
+ * Boots a fork, funds the deployer with gas ETH, resolves the Universal Router (the live temporary
+ * 2.3.0 deployment by default), applies the fork fixtures the flows need regardless of the live
+ * venue state (idle liquidity in the long market, a nonzero LTV on the Aave v3 short collateral,
+ * headroom under the Aave v3 short debt's borrow cap), runs `fn`, and tears the fork down.
  */
 export async function withAnvil(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
   const { rpcUrl, proc } = await startAnvil()

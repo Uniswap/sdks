@@ -527,9 +527,10 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   silent-wrong-calldata risk of a contract field reorder. When the contracts move, re-pin with
   `bun scripts/generate-abis.ts --update-pin` against the new checkout.
 - **`bun run test:fork`** — the end-to-end demo suite against an anvil mainnet fork (see below).
-  Not part of `test`: it needs foundry plus a v4-periphery build to deploy the Universal Router that
-  checkout pins, the version its margin router calls (`V4_PERIPHERY_PATH`, default
-  `~/dev/v4-periphery`), or an existing compatible deployment in `MARGIN_DEMO_UNIVERSAL_ROUTER`. It skips cleanly when neither
+  Not part of `test`: it needs foundry. The flows route through the live temporary Universal Router
+  2.3.0 (`0x000000006783f81d94E13BbC0A0b530d97E02913`) when the fork has it; set
+  `MARGIN_DEMO_UNIVERSAL_ROUTER` to another compatible deployment, or to `deploy` to deploy the
+  Universal Router a v4-periphery build pins (`V4_PERIPHERY_PATH`, default `~/dev/v4-periphery`). It skips cleanly when neither
   `FORK_URL` nor `MARGIN_DEMO_RPC` is set. The `margin-sdk-fork-tests` CI workflow runs it on every
   PR touching the package, cloning and building v4-periphery at the same pin as the ABI gate, so
   the SDK is exercised against the live deployment on every change.
