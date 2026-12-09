@@ -103,7 +103,7 @@ const POSITION_MANAGER_BASE_SEPOLIA = getAddress('0x4B2C77d209D3405F41a037Ec6c77
 export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   [SupportedChainId.MAINNET]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0x2EEF0e2a9a652d755AccAD95a24541A98B5CA000'),
+    lbpStrategy: getAddress('0x00EEF584dB27dF0Ca0eC54EFDb4Ea360B5cb2000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -113,7 +113,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.UNICHAIN]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0x48F55E7E8ac229aA4e2f3F2d44aa9284D86da000'),
+    lbpStrategy: getAddress('0x00Ee04E41E574459860A54deAbC941D6f6132000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -122,7 +122,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.BASE]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0xf10124B01E9fa88b0a2eF3fA95a53B3310446000'),
+    lbpStrategy: getAddress('0x00EE27A599fBbD62488e069b78fdA73D20552000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -131,7 +131,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.ARBITRUM_ONE]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0xc80f3f4497CD9ae41bf8cB5C8809620182B6E000'),
+    lbpStrategy: getAddress('0x00ee19928b21D56d854D020Dc8F0488d36122000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -140,7 +140,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.AVALANCHE]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0x7575c9488AB7913e7749B9F5e02789355699E000'),
+    lbpStrategy: getAddress('0x00EE6fdAc682C2f3df26246edeCB01C3c1512000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -149,7 +149,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.XLAYER]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0xde758D7B3202b7f4f842E8313Fc04Bf19c6Be000'),
+    lbpStrategy: getAddress('0x00EeaAF6D03b0ac6377E781B821783625B6c2000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -158,7 +158,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.ROBINHOOD]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER_REDEPLOYED,
-    lbpStrategy: getAddress('0xbf1aB81f7d534b2CC0Da76fcf4d541322bB0e000'),
+    lbpStrategy: getAddress('0x00ee0d8e3b2CEFa27be7300A87A10Fb74D0f2000'),
     tokenSplitter: TOKEN_SPLITTER_ROBINHOOD,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -168,7 +168,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.ARC]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER_REDEPLOYED,
-    lbpStrategy: getAddress('0x542BCDA1015485ef0B1cD11B835DC58DF5102000'),
+    lbpStrategy: getAddress('0x00EEd267827EF731dBB89c84eCa2e6E46ad02000'),
     // Arc keeps the shared TokenSplitter (verified deployed on 5042), unlike Robinhood's
     // full-redeploy splitter. ccaFactory verified on-chain via LBPStrategy.initializerFactory().
     tokenSplitter: TOKEN_SPLITTER,
@@ -181,7 +181,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   [SupportedChainId.INK]: {
     // Both launchers are deployed on Ink; this is the one the liquidity-launcher README lists.
     liquidityLauncher: LIQUIDITY_LAUNCHER_REDEPLOYED,
-    lbpStrategy: getAddress('0x0cB98d78be96D5119E49664a9F24fDA22f83E000'),
+    lbpStrategy: getAddress('0x00EEC4aFA97A8fb1b2c463f918920fE0fA832000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
@@ -191,7 +191,7 @@ export const LAUNCHER_ADDRESSES: Partial<Record<number, LauncherAddresses>> = {
   },
   [SupportedChainId.SEPOLIA]: {
     liquidityLauncher: LIQUIDITY_LAUNCHER,
-    lbpStrategy: getAddress('0x95434E898Af471945Cab33D5064d2aC1A6Ba2000'),
+    lbpStrategy: getAddress('0x00EE3d754a40f19024127a6A64b66905aF6F2000'),
     tokenSplitter: TOKEN_SPLITTER,
     ccaFactory: CCA_FACTORY,
     permit2: PERMIT2,
