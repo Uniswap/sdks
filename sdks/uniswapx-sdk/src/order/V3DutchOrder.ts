@@ -608,12 +608,15 @@ export class CosignedV3DutchOrder extends UnsignedV3DutchOrder {
      * @param options resolution context. `blockBaseFee` is required when the
      * order carries a nonzero adjustmentPerGweiBaseFee. `filler` is required to
      * claim exclusive filling rights; without it the order resolves for an
-     * arbitrary filler.
+     * arbitrary filler. `filler` must be the address that calls the reactor
+     * (`msg.sender`), usually the filler's executor contract, not the EOA that
+     * signs the transaction: the reactor compares `exclusiveFiller` against
+     * `msg.sender`.
      * @return the input and outputs the reactor would transfer
      * @throws when the amount resolution itself cannot produce what the reactor
      * would settle: a cosigner override outside the signed bounds, a strictly
-     * exclusive order this filler cannot fill, or a missing `blockBaseFee` for a
-     * gas-adjusted order.
+     * exclusive order this filler cannot fill, a missing `blockBaseFee` for a
+     * gas-adjusted order, or a base fee delta past int256 max.
      */
     resolve(options: V3OrderResolutionOptions): ResolvedUniswapXOrder {
         const {
@@ -704,10 +707,20 @@ export class CosignedV3DutchOrder extends UnsignedV3DutchOrder {
     /**
      * The signed difference between the fill block's base fee and the order's
      * startingBaseFee, which the reactor uses to adjust the base amounts.
-     * Returns zero when the order opts out of gas adjustment entirely, so that
-     * callers only need to supply a base fee for orders that use the feature.
+     *
+     * The reactor computes this delta for every order, so whenever
+     * `blockBaseFee` is supplied it is computed here too, and a delta past
+     * int256 max throws as the reactor reverts. Without `blockBaseFee` it
+     * returns zero for an order that opts out of gas adjustment entirely, so
+     * that callers only need to supply a base fee for orders that use the
+     * feature.
      */
     private gasDeltaWei(blockBaseFee?: BigNumber): BigNumber {
+        if (blockBaseFee !== undefined) {
+            // mirrors MathExt.sub(uint256, uint256): the reactor casts the
+            // magnitude with SafeCast.toInt256, which reverts past int256 max
+            return subToInt256(blockBaseFee, this.info.startingBaseFee);
+        }
         const usesGasAdjustment =
             !this.info.input.adjustmentPerGweiBaseFee.isZero() ||
             this.info.outputs.some(
@@ -716,14 +729,9 @@ export class CosignedV3DutchOrder extends UnsignedV3DutchOrder {
         if (!usesGasAdjustment) {
             return BigNumber.from(0);
         }
-        if (blockBaseFee === undefined) {
-            throw new Error(
-                "Cannot resolve a V3 order with a nonzero adjustmentPerGweiBaseFee without options.blockBaseFee"
-            );
-        }
-        // mirrors MathExt.sub(uint256, uint256): the reactor casts the
-        // magnitude with SafeCast.toInt256, which reverts past int256 max
-        return subToInt256(blockBaseFee, this.info.startingBaseFee);
+        throw new Error(
+            "Cannot resolve a V3 order with a nonzero adjustmentPerGweiBaseFee without options.blockBaseFee"
+        );
     }
 }
 

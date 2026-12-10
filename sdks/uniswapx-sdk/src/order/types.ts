@@ -72,6 +72,15 @@ export type PriorityOrderResolutionOptions = {
 
 export type V3OrderResolutionOptions = {
   currentBlock: number;
+  /**
+   * The address that calls the reactor, i.e. `msg.sender` to the reactor. For
+   * most fillers this is the executor contract, not the EOA that signs the
+   * transaction. The reactor grants exclusive filling rights by comparing
+   * `exclusiveFiller` against `msg.sender`, so for an order exclusive to an
+   * executor, passing the EOA that calls it resolves with the exclusivity
+   * override applied even though the reactor would not apply it. Left
+   * undefined, the order is resolved for an arbitrary filler.
+   */
   filler?: string;
   /**
    * The base fee of the block the order would be filled in. Required to resolve
