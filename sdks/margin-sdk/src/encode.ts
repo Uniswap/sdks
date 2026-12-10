@@ -7,12 +7,13 @@ import {
   type Hex,
   encodeFunctionData,
   isAddressEqual,
+  size,
   zeroAddress,
 } from 'viem'
 
 import { MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI, PERMIT2_ABI } from './abis.js'
 import { validateAccountRecipient } from './account.js'
-import { FULL_CLOSE, MAX_UINT48, WAD } from './constants.js'
+import { FULL_CLOSE, MAX_UINT128, MAX_UINT256, MAX_UINT48, WAD } from './constants.js'
 import { MarginSdkError } from './errors.js'
 import { validateAddress, validateMarket } from './market.js'
 import { toUint128 } from './math.js'
@@ -108,6 +109,31 @@ function validateRoute(p: { universalRouter: Address; routeCommands: Hex; routeI
       `${flow} requires a Universal Router route (routeCommands/routeInputs) that buys the exact output — build one with buildV4ExactOutRoute or the universal-router-sdk`
     )
   }
+  // the Universal Router pairs command byte i with routeInputs[i] and reverts on a length mismatch
+  const commandCount = size(p.routeCommands)
+  if (commandCount !== p.routeInputs.length) {
+    throw new MarginSdkError(
+      'INVALID_INPUT',
+      `${flow}: routeCommands has ${commandCount} command(s) but routeInputs has ${p.routeInputs.length}; each command needs exactly one input`
+    )
+  }
+}
+
+/** A uint256 ABI field: rejects negative values and values past 2^256 - 1 with the SDK's own code. */
+function validateUint256(value: bigint, label: string): void {
+  if (value < 0n || value > MAX_UINT256) {
+    throw new MarginSdkError('INVALID_INPUT', `${label} must be in the uint256 range, got ${value}`)
+  }
+}
+
+/**
+ * A native-ETH amount is the transaction value: negative values are rejected rather than silently
+ * read as "not native".
+ */
+function isNativeAmount(amount: bigint | undefined, label: string): boolean {
+  if (amount === undefined) return false
+  if (amount < 0n) throw new MarginSdkError('INVALID_AMOUNT', `${label} must be non-negative, got ${amount}`)
+  return amount > 0n
 }
 
 type IncreaseArgs = {
@@ -138,6 +164,8 @@ function normalizeIncrease(params: IncreaseParams, isNative: boolean): IncreaseA
   if (params.maxDebtIn <= 0n) {
     throw new MarginSdkError('SLIPPAGE_BOUND_REQUIRED', 'maxDebtIn is the binding slippage cap and must be non-zero')
   }
+  validateUint256(params.maxLtvAfter ?? 0n, 'maxLtvAfter')
+  validateUint256(params.subId ?? 0n, 'subId')
   validateLtvBound(params.maxLtvAfter ?? 0n, '')
   if (isNative && params.equity !== 0n) {
     throw new MarginSdkError(
@@ -148,6 +176,7 @@ function normalizeIncrease(params: IncreaseParams, isNative: boolean): IncreaseA
   if (params.equity < 0n) {
     throw new MarginSdkError('INVALID_AMOUNT', 'equity must be non-negative')
   }
+  validateUint256(params.equity, 'equity')
   return {
     adapter: params.adapter,
     market: params.market,
@@ -168,7 +197,7 @@ function normalizeIncrease(params: IncreaseParams, isNative: boolean): IncreaseA
  * leverage to one. Equity is pulled via Permit2 unless the transaction carries native ETH.
  */
 export function encodeIncreasePosition(params: IncreaseParams, opts?: { nativeEquity?: bigint }): Hex {
-  const isNative = (opts?.nativeEquity ?? 0n) > 0n
+  const isNative = isNativeAmount(opts?.nativeEquity, 'nativeEquity')
   return encodeFunctionData({
     abi: MARGIN_ROUTER_ABI,
     functionName: 'increasePosition',
@@ -186,7 +215,7 @@ export function increasePositionCall(p: {
   params: IncreaseParams
   nativeEquity?: bigint
 }): ContractWrite<typeof MARGIN_ROUTER_ABI, 'increasePosition'> {
-  const isNative = (p.nativeEquity ?? 0n) > 0n
+  const isNative = isNativeAmount(p.nativeEquity, 'nativeEquity')
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,
@@ -217,6 +246,15 @@ function normalizeDecrease(params: DecreaseParams): DecreaseArgs {
     throw new MarginSdkError('INVALID_AMOUNT', 'debtToRepay must be positive (or FULL_CLOSE to close the position)')
   }
   const isFullClose = params.debtToRepay === FULL_CLOSE
+  if (!isFullClose && params.debtToRepay > MAX_UINT128) {
+    // the route buys debtToRepay as an exact-output uint128, so no route can deliver more
+    throw new MarginSdkError(
+      'AMOUNT_OVERFLOW',
+      `debtToRepay must fit uint128 (an exact-output route cannot buy more) or be FULL_CLOSE, got ${params.debtToRepay}`
+    )
+  }
+  validateUint256(params.maxLtvAfter ?? 0n, 'maxLtvAfter')
+  validateUint256(params.subId ?? 0n, 'subId')
   const route = {
     universalRouter: params.universalRouter ?? zeroAddress,
     routeCommands: params.routeCommands ?? ('0x' as Hex),
@@ -245,6 +283,13 @@ function normalizeDecrease(params: DecreaseParams): DecreaseArgs {
     // A full close of a position with debt needs the route; only validate consistency here — the
     // SDK cannot know offchain whether the position is debt-free (the swap-free path).
     validateRoute(route, 'a full close with a route')
+    // carrying a route means the position has debt to buy back, and then the router requires a cap
+    if (params.maxCollateralIn <= 0n) {
+      throw new MarginSdkError(
+        'SLIPPAGE_BOUND_REQUIRED',
+        'a full close that carries a route must set maxCollateralIn: it is the binding cap on the collateral sold'
+      )
+    }
   }
   return {
     adapter: params.adapter,
@@ -318,6 +363,8 @@ function normalizeAddCollateral(params: AddCollateralParams, isNative: boolean):
   validateAddress(params.adapter, 'adapter')
   validateMarket(params.market)
   validateDeadline(params.deadline)
+  validateUint256(params.subId ?? 0n, 'subId')
+  validateUint256(params.amount, 'amount')
   if (isNative && params.amount !== 0n) {
     throw new MarginSdkError(
       'INVALID_INPUT',
@@ -338,7 +385,7 @@ function normalizeAddCollateral(params: AddCollateralParams, isNative: boolean):
 
 /** Encodes `addCollateral` calldata: supply collateral without changing debt (no swap). */
 export function encodeAddCollateral(params: AddCollateralParams, opts?: { nativeAmount?: bigint }): Hex {
-  const isNative = (opts?.nativeAmount ?? 0n) > 0n
+  const isNative = isNativeAmount(opts?.nativeAmount, 'nativeAmount')
   return encodeFunctionData({
     abi: MARGIN_ROUTER_ABI,
     functionName: 'addCollateral',
@@ -352,7 +399,7 @@ export function addCollateralCall(p: {
   params: AddCollateralParams
   nativeAmount?: bigint
 }): ContractWrite<typeof MARGIN_ROUTER_ABI, 'addCollateral'> {
-  const isNative = (p.nativeAmount ?? 0n) > 0n
+  const isNative = isNativeAmount(p.nativeAmount, 'nativeAmount')
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,

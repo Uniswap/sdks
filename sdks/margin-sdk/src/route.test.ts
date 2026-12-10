@@ -209,7 +209,14 @@ describe('buildV4NativePoolExactOutRoute', () => {
       weth9: WETH,
     })
     expect(
-      buildV4ExactOutRoute({ poolKey: NATIVE_POOL, input: USDC, output: WETH, ...BUY_WETH, recipient: ACCOUNT, weth9: WETH })
+      buildV4ExactOutRoute({
+        poolKey: NATIVE_POOL,
+        input: USDC,
+        output: WETH,
+        ...BUY_WETH,
+        recipient: ACCOUNT,
+        weth9: WETH,
+      })
     ).toEqual(direct)
     expect(() =>
       buildV4ExactOutRoute({ poolKey: NATIVE_POOL, input: USDC, output: WETH, ...BUY_WETH, recipient: ACCOUNT })
@@ -224,15 +231,15 @@ describe('buildV4NativePoolExactOutRoute', () => {
     expect(() => buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: ZERO, output: USDC })).toThrow(
       MarginSdkError
     )
-    expect(() => buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: WETH, output: ACCOUNT })).toThrow(
-      MarginSdkError
-    )
+    expect(() =>
+      buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: WETH, output: ACCOUNT })
+    ).toThrow(MarginSdkError)
     expect(() => buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: USDC, output: USDC })).toThrow(
       MarginSdkError
     )
-    expect(() => buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: USDC, output: WETH, recipient: ZERO })).toThrow(
-      MarginSdkError
-    )
+    expect(() =>
+      buildV4NativePoolExactOutRoute({ ...base, poolKey: NATIVE_POOL, input: USDC, output: WETH, recipient: ZERO })
+    ).toThrow(MarginSdkError)
   })
 
   test('command bytes and recipient sentinels match the Universal Router', () => {
@@ -374,6 +381,42 @@ describe('RESOLVE (Universal Router 2.3.0+)', () => {
     expect(() => buildV4ExactOutRoute(neither)).toThrow(/amountOut is required/)
     expect(() => buildV4ExactOutRoute({ ...base, resolveAmountOut: { resolver: ZERO, context: '0x' } })).toThrow(
       MarginSdkError
+    )
+  })
+})
+
+describe('route builder guards', () => {
+  const base = { poolKey: POOL, input: USDC, output: WETH, amountOut: 10n ** 18n, amountInMaximum: 3_000n * 10n ** 6n }
+  const code = (fn: () => unknown): string | undefined => {
+    try {
+      fn()
+    } catch (error) {
+      return (error as MarginSdkError).code
+    }
+    return undefined
+  }
+
+  test('rejects a sentinel recipient (it would resolve to a router, not the account)', () => {
+    expect(code(() => buildV4ExactOutRoute({ ...base, recipient: MSG_SENDER }))).toBe('INVALID_RECIPIENT')
+    expect(code(() => buildV4ExactOutRoute({ ...base, recipient: ADDRESS_THIS }))).toBe('INVALID_RECIPIENT')
+    const native: PoolKey = { ...POOL, currency0: ZERO, currency1: USDC }
+    expect(
+      code(() =>
+        buildV4NativePoolExactOutRoute({
+          ...base,
+          poolKey: native,
+          input: WETH,
+          output: USDC,
+          recipient: MSG_SENDER,
+          weth9: WETH,
+        })
+      )
+    ).toBe('INVALID_RECIPIENT')
+  })
+
+  test('rejects a zero amountInMaximum', () => {
+    expect(code(() => buildV4ExactOutRoute({ ...base, recipient: ACCOUNT, amountInMaximum: 0n }))).toBe(
+      'SLIPPAGE_BOUND_REQUIRED'
     )
   })
 })

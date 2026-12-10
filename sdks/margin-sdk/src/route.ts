@@ -182,7 +182,10 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
     throw new MarginSdkError('INVALID_INPUT', 'poolKey is not a native pool (currency0 must be the zero address)')
   }
   if (isAddressEqual(p.input, zeroAddress) || isAddressEqual(p.output, zeroAddress)) {
-    throw new MarginSdkError('MARKET_MISMATCH', 'route input and output are market tokens; the WETH side is weth9, never address(0)')
+    throw new MarginSdkError(
+      'MARKET_MISMATCH',
+      'route input and output are market tokens; the WETH side is weth9, never address(0)'
+    )
   }
   const sellsWeth = isAddressEqual(p.input, p.weth9) && isAddressEqual(p.output, p.poolKey.currency1)
   const buysWeth = isAddressEqual(p.output, p.weth9) && isAddressEqual(p.input, p.poolKey.currency1)
@@ -298,6 +301,20 @@ function validateRouteParties(p: ExactOutRouteParams): void {
   if (isAddressEqual(p.recipient, zeroAddress)) {
     throw new MarginSdkError('INVALID_RECIPIENT', 'route recipient must be the MarginAccount, not the zero address')
   }
+  // inside the Universal Router these sentinels resolve to the margin router or the Universal
+  // Router itself, so the output would miss the account and the position call fails IncompleteFill
+  if (isAddressEqual(p.recipient, MSG_SENDER) || isAddressEqual(p.recipient, ADDRESS_THIS)) {
+    throw new MarginSdkError(
+      'INVALID_RECIPIENT',
+      'route recipient must be the literal MarginAccount address, not the MSG_SENDER/ADDRESS_THIS sentinel'
+    )
+  }
+  if (p.amountInMaximum <= 0n) {
+    throw new MarginSdkError(
+      'SLIPPAGE_BOUND_REQUIRED',
+      "amountInMaximum must be positive: pass the position call's maxDebtIn or maxCollateralIn"
+    )
+  }
 }
 
 /**
@@ -308,7 +325,13 @@ function validateRouteParties(p: ExactOutRouteParams): void {
 function encodeV4ExactOutSwap(
   p: ExactOutRouteParams,
   amountOut: bigint,
-  leg: { zeroForOne: boolean; settleCurrency: Address; payerIsUser: boolean; takeCurrency: Address; takeRecipient: Address }
+  leg: {
+    zeroForOne: boolean
+    settleCurrency: Address
+    payerIsUser: boolean
+    takeCurrency: Address
+    takeRecipient: Address
+  }
 ): Hex {
   const v4Actions = concatHex([
     numberToHex(V4RouterAction.SWAP_EXACT_OUT_SINGLE, { size: 1 }),

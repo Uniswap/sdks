@@ -142,9 +142,9 @@ describe('encodeIncreasePosition', () => {
   })
 
   test('rejects a native-ETH market currency', () => {
-    expect(() => encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(
-      MarginSdkError
-    )
+    expect(() =>
+      encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: ZERO, debt: USDC, data: '0x' } })
+    ).toThrow(MarginSdkError)
   })
 
   test('native equity: value is set and a non-zero equity field is rejected', () => {
@@ -353,9 +353,9 @@ describe('account-direct withdrawCollateral (owner escape hatch)', () => {
   })
 
   test('rejects a native-ETH market (collateral must be an ERC-20)', () => {
-    expect(() => encodeAccountWithdrawCollateral({ ...params, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(
-      MarginSdkError
-    )
+    expect(() =>
+      encodeAccountWithdrawCollateral({ ...params, market: { collateral: ZERO, debt: USDC, data: '0x' } })
+    ).toThrow(MarginSdkError)
   })
 })
 
@@ -425,13 +425,91 @@ describe('address validation', () => {
 
   test('rejects a malformed market token address', () => {
     expect(() =>
-      encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: 'not-an-address' as never, debt: USDC, data: '0x' } })
+      encodeIncreasePosition({
+        ...BASE_INCREASE,
+        market: { collateral: 'not-an-address' as never, debt: USDC, data: '0x' },
+      })
     ).toThrow(MarginSdkError)
   })
 
   test('rejects a malformed universalRouter address', () => {
     expect(() => encodeIncreasePosition({ ...BASE_INCREASE, universalRouter: '0xbad' as never })).toThrow(
       MarginSdkError
+    )
+  })
+})
+
+describe('offchain guards for inputs that would only fail onchain', () => {
+  const partial = {
+    adapter: ADAPTER,
+    market: LONG_MARKET,
+    debtToRepay: 10n ** 6n,
+    maxCollateralIn: 10n ** 18n,
+    ...ROUTE,
+    routeInputs: [...ROUTE.routeInputs],
+    maxLtvAfter: 7n * 10n ** 17n,
+    deadline: 1n,
+  }
+
+  test('the route needs exactly one input per command byte', () => {
+    expectCode(
+      () => encodeIncreasePosition({ ...BASE_INCREASE, routeCommands: '0x1010', routeInputs: ['0xdead'] }),
+      'INVALID_INPUT'
+    )
+    expectCode(
+      () => encodeIncreasePosition({ ...BASE_INCREASE, routeCommands: '0x10', routeInputs: ['0xdead', '0xbeef'] }),
+      'INVALID_INPUT'
+    )
+    expectCode(() => encodeDecreasePosition({ ...partial, routeCommands: '0x1010' }), 'INVALID_INPUT')
+    expect(() =>
+      encodeIncreasePosition({ ...BASE_INCREASE, routeCommands: '0x1010', routeInputs: ['0xdead', '0xbeef'] })
+    ).not.toThrow()
+  })
+
+  test('a full close that carries a route needs maxCollateralIn', () => {
+    expectCode(
+      () => encodeDecreasePosition({ ...partial, debtToRepay: FULL_CLOSE, maxLtvAfter: 0n, maxCollateralIn: 0n }),
+      'SLIPPAGE_BOUND_REQUIRED'
+    )
+    // the swap-free path (no route) still allows a zero cap
+    expect(() =>
+      encodeDecreasePosition({
+        adapter: ADAPTER,
+        market: LONG_MARKET,
+        debtToRepay: FULL_CLOSE,
+        maxCollateralIn: 0n,
+        deadline: 1n,
+      })
+    ).not.toThrow()
+  })
+
+  test('debtToRepay above uint128 that is not FULL_CLOSE cannot be bought by any route', () => {
+    expectCode(() => encodeDecreasePosition({ ...partial, debtToRepay: 2n ** 128n }), 'AMOUNT_OVERFLOW')
+    expectCode(() => encodeDecreasePosition({ ...partial, debtToRepay: FULL_CLOSE - 1n }), 'AMOUNT_OVERFLOW')
+    expect(() => encodeDecreasePosition({ ...partial, debtToRepay: 2n ** 128n - 1n })).not.toThrow()
+  })
+
+  test('negative native amounts are rejected, not read as non-native', () => {
+    expectCode(() => encodeIncreasePosition({ ...BASE_INCREASE, equity: 0n }, { nativeEquity: -1n }), 'INVALID_AMOUNT')
+    expectCode(
+      () => increasePositionCall({ marginRouter: ROUTER, params: BASE_INCREASE, nativeEquity: -1n }),
+      'INVALID_AMOUNT'
+    )
+    const add = { adapter: ADAPTER, market: LONG_MARKET, amount: 0n, deadline: 1n }
+    expectCode(() => encodeAddCollateral(add, { nativeAmount: -1n }), 'INVALID_AMOUNT')
+    expectCode(() => addCollateralCall({ marginRouter: ROUTER, params: add, nativeAmount: -1n }), 'INVALID_AMOUNT')
+  })
+
+  test('uint256 fields out of range raise MarginSdkError instead of a viem encoding error', () => {
+    expectCode(() => encodeIncreasePosition({ ...BASE_INCREASE, subId: -1n }), 'INVALID_INPUT')
+    expectCode(() => encodeIncreasePosition({ ...BASE_INCREASE, subId: 2n ** 256n }), 'INVALID_INPUT')
+    expectCode(() => encodeIncreasePosition({ ...BASE_INCREASE, maxLtvAfter: -1n }), 'INVALID_INPUT')
+    expectCode(() => encodeIncreasePosition({ ...BASE_INCREASE, equity: 2n ** 256n }), 'INVALID_INPUT')
+    expectCode(() => encodeDecreasePosition({ ...partial, subId: -1n }), 'INVALID_INPUT')
+    expectCode(() => encodeDecreasePosition({ ...partial, maxLtvAfter: -1n }), 'INVALID_INPUT')
+    expectCode(
+      () => encodeAddCollateral({ adapter: ADAPTER, market: LONG_MARKET, amount: 1n, subId: -1n, deadline: 1n }),
+      'INVALID_INPUT'
     )
   })
 })
