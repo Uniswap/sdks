@@ -307,7 +307,7 @@ const unlockData = withdrawCollateralPlan({
 const call = executeCall({ marginRouter: addresses.marginRouter, unlockData, deadline })
 ```
 
-Three things the helper enforces that a hand-rolled plan does not:
+Four things the helper enforces that a hand-rolled plan does not:
 
 - **The recipient must be a literal address** — the account's owner or the MarginRouter. Unlike the
   router-level `TAKE`/`SWEEP` opcodes, the `ACCOUNT_*` actions are **not** run through
@@ -316,13 +316,14 @@ Three things the helper enforces that a hand-rolled plan does not:
 - **The amount must be explicit.** `OPEN_DELTA` is not a full-balance sentinel on this action: it
   resolves to the router's open delta owed to the pool, which is the correct amount inside a
   swap-bearing delever but **zero** in a swap-free withdrawal — silently withdrawing nothing.
-- **`maxLtvAfter` is mandatory.** Withdrawing raises LTV and `ASSERT_HEALTH` skips a zero bound, so
-  an unbounded withdrawal can walk a position to the liquidation edge in one transaction.
+- **`maxLtvAfter` is mandatory and must sit in `(0, 1e18)`.** Withdrawing raises LTV and
+  `ASSERT_HEALTH` skips a zero bound, so an unbounded withdrawal can walk a position to the
+  liquidation edge in one transaction; a bound at or above 100% can never bind.
+- **Nothing is left on the router.** The plan ends with a `SWEEP` of the collateral to the caller,
+  a no-op when the owner received it directly.
 
-To exit a WETH-collateral position as native ETH, withdraw `to: addresses.marginRouter` and continue
-the plan with `unwrap` + `sweep` rather than using the helper.
-
-Withdrawals are not allowlist-gated either — like closing, a position must always be exitable.
+To exit a WETH-collateral position as native ETH, build the plan with `MarginPlanner`: withdraw
+`to: addresses.marginRouter`, `unwrap(CONTRACT_BALANCE)`, then `sweep(zeroAddress, MSG_SENDER)`.
 
 **Owner escape hatch.** The account's primitives are callable by `{manager, owner}`, so the owner can
 withdraw directly without the router if it is ever deprecated, paused, or compromised:
@@ -453,7 +454,7 @@ between sub-accounts, repay from the wallet). `MarginPlanner` builds and validat
 import { MarginPlanner, OPEN_DELTA, MSG_SENDER, executeCall } from '@uniswap/margin-sdk'
 
 // Repay 500 USDC of debt straight from the caller's wallet (no swap, no withdraw):
-const unlockData = new MarginPlanner()
+const unlockData = new MarginPlanner({ marginRouter: addresses.marginRouter })
   .setAccount(0n) // bind the caller's sub-account 0 (always caller-derived)
   .pullToAccount(USDC, parseUnits('500', 6), true) // pull via Permit2
   .repay(adapter, market, parseUnits('500', 6))
@@ -464,11 +465,22 @@ const call = executeCall({ marginRouter: addresses.marginRouter, unlockData, dea
 ```
 
 `execute` performs **no entry validation** — the plan carries exactly the guardrails it encodes.
-Encode swap bounds, `assertFill` after exact-output swaps, `assertHealth` per touched account, and
-terminate with `sweep` for every currency the plan may leave on the router (residuals are
-claimable by the next caller). The planner enforces the structural rules it can check offchain
-(account-scoped actions need a preceding `setAccount`; `pullToAccount` rejects the zero-amount and
-`CONTRACT_BALANCE`-from-user footguns).
+Encode swap bounds, `assertAccountBalance` after exact-output routes, `assertHealth` per touched
+account, and terminate with `sweep` for every currency the plan may leave on the router (residuals
+are claimable by the next caller). The planner enforces the structural rules it can check offchain:
+
+- account-scoped actions need a preceding `setAccount`;
+- `pullToAccount` rejects the zero-amount and `CONTRACT_BALANCE`-from-user footguns;
+- `finalize()` throws `ROUTER_RESIDUAL` while any currency the plan sent to the router (a borrow or
+  withdrawal to the router, a `take` to `ADDRESS_THIS`, a `wrap` or `unwrap`, native value sent
+  with the call) has not been drained by a `sweep`, a `pullToAccount(currency, CONTRACT_BALANCE,
+false)`, or an `OPEN_DELTA` settle of a single `OPEN_DELTA` deposit. Constructor options:
+  `{ marginRouter }` so fund-outs to the owner are not counted (without it, every account fund-out
+  is treated as router-bound); `{ weth9 }`, which `wrap` and `unwrap` require; and
+  `{ nativeValue }`, the value `executeCall` will send, since `execute` refunds nothing.
+  `finalize({ allowRouterResidual: true })` opts out for a plan whose residual a later call in the
+  same transaction drains. The check cannot see inside a `routeSwap` route or a raw `addAction`: a
+  route must deliver its output to the account.
 
 > ⚠️ **Signing an `execute` plan is equivalent to handing over the sub-account.** A malicious plan
 > can borrow to the market maximum and direct everything to an arbitrary address with no token

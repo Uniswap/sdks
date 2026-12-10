@@ -139,7 +139,7 @@ describe('MarginPlanner.finalize', () => {
       .swapExactOutSingle({ poolKey: POOL, zeroForOne: true, amountOut: 1n, amountInMaximum: 1n })
       .assertAccountBalance(WETH, 1n)
       .supplyCollateral(ADAPTER, MARKET, OPEN_DELTA)
-      .borrow(ADAPTER, MARKET, 1n, ROUTER)
+      .borrow(ADAPTER, MARKET, OPEN_DELTA, ROUTER)
       .settle(USDC, OPEN_DELTA, false)
       .assertHealth(ADAPTER, MARKET, 7n * 10n ** 17n)
       .sweep(WETH, MSG_SENDER)
@@ -232,13 +232,43 @@ describe('zero-recipient guards on fund-out actions', () => {
 describe('withdrawCollateralPlan', () => {
   const base = { adapter: ADAPTER, market: MARKET, amount: 10n ** 18n, to: OWNER, maxLtvAfter: 8n * 10n ** 17n }
 
-  test('composes SET_ACCOUNT → ACCOUNT_WITHDRAW_COLLATERAL → ASSERT_HEALTH', () => {
+  test('composes SET_ACCOUNT → ACCOUNT_WITHDRAW_COLLATERAL → ASSERT_HEALTH → SWEEP', () => {
     const [actions] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], withdrawCollateralPlan(base))
     expect(actions).toBe(
-      `0x${[MarginAction.SET_ACCOUNT, MarginAction.ACCOUNT_WITHDRAW_COLLATERAL, MarginAction.ASSERT_HEALTH]
+      `0x${[
+        MarginAction.SET_ACCOUNT,
+        MarginAction.ACCOUNT_WITHDRAW_COLLATERAL,
+        MarginAction.ASSERT_HEALTH,
+        V4RouterAction.SWEEP,
+      ]
         .map((a) => a.toString(16).padStart(2, '0'))
         .join('')}`
     )
+  })
+
+  test('always sweeps the collateral to the caller, so a router recipient is never stranded', () => {
+    for (const to of [OWNER, ROUTER]) {
+      const [, params] = decodeAbiParameters(
+        [{ type: 'bytes' }, { type: 'bytes[]' }],
+        withdrawCollateralPlan({ ...base, to })
+      )
+      const [currency, recipient] = decodeAbiParameters([{ type: 'address' }, { type: 'address' }], params[3]!)
+      expect(currency).toBe(WETH)
+      expect(recipient.toLowerCase()).toBe(MSG_SENDER.toLowerCase())
+    }
+  })
+
+  test('rejects a maxLtvAfter at or above 100% (it could never bind)', () => {
+    for (const maxLtvAfter of [10n ** 18n, 10n ** 18n + 1n]) {
+      let thrown: unknown
+      try {
+        withdrawCollateralPlan({ ...base, maxLtvAfter })
+      } catch (error) {
+        thrown = error
+      }
+      expect((thrown as MarginSdkError).code).toBe('INEFFECTIVE_LTV_BOUND')
+    }
+    expect(() => withdrawCollateralPlan({ ...base, maxLtvAfter: 10n ** 18n - 1n })).not.toThrow()
   })
 
   test('the withdraw params match cast-generated ground truth', () => {
@@ -278,5 +308,172 @@ describe('withdrawCollateralPlan', () => {
 
   test('rejects a native-ETH market', () => {
     expect(() => withdrawCollateralPlan({ ...base, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(MarginSdkError)
+  })
+})
+
+describe('MarginPlanner router-residual check', () => {
+  const code = (fn: () => unknown): string | undefined => {
+    try {
+      fn()
+    } catch (error) {
+      return (error as MarginSdkError).code
+    }
+    return undefined
+  }
+
+  test('rejects a fixed-amount borrow to the router that nothing drains', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER }).setAccount(0n).borrow(ADAPTER, MARKET, 1n, ROUTER)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+    expect(() => p.finalize()).toThrow(/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 \(from ACCOUNT_BORROW\)/)
+  })
+
+  test('a sweep of the currency clears it', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, 1n, ROUTER)
+      .sweep(USDC, MSG_SENDER)
+    expect(() => p.finalize()).not.toThrow()
+  })
+
+  test('a sweep of a different currency does not clear it', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, 1n, ROUTER)
+      .sweep(WETH, MSG_SENDER)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+  })
+
+  test('an OPEN_DELTA settle drains an OPEN_DELTA borrow, but not a fixed one', () => {
+    const open = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, OPEN_DELTA, ROUTER)
+      .settle(USDC, OPEN_DELTA, false)
+    expect(() => open.finalize()).not.toThrow()
+    const fixed = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, 5n, ROUTER)
+      .settle(USDC, OPEN_DELTA, false)
+    expect(code(() => fixed.finalize())).toBe('ROUTER_RESIDUAL')
+    const userPaid = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, OPEN_DELTA, ROUTER)
+      .settle(USDC, OPEN_DELTA, true)
+    expect(code(() => userPaid.finalize())).toBe('ROUTER_RESIDUAL')
+  })
+
+  test('a fund-out to the owner leaves nothing when the router is known', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER }).setAccount(0n).withdrawCollateral(ADAPTER, MARKET, 1n, OWNER)
+    expect(() => p.finalize()).not.toThrow()
+  })
+
+  test('without marginRouter every account fund-out is treated as router-bound', () => {
+    const p = new MarginPlanner().setAccount(0n).withdrawCollateral(ADAPTER, MARKET, 1n, OWNER)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+    expect(() => p.finalize()).toThrow(/construct it with \{ marginRouter \}/)
+  })
+
+  test('router addresses compare case-insensitively', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER.toLowerCase() as Address })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, 1n, ROUTER)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+  })
+
+  test('take to the router (ADDRESS_THIS or the literal address) must be swept', () => {
+    expect(code(() => new MarginPlanner().take(WETH, ADDRESS_THIS, 1n).finalize())).toBe('ROUTER_RESIDUAL')
+    expect(code(() => new MarginPlanner({ marginRouter: ROUTER }).takePortion(WETH, ROUTER, 100n).finalize())).toBe(
+      'ROUTER_RESIDUAL'
+    )
+    expect(() => new MarginPlanner().take(WETH, MSG_SENDER, 1n).finalize()).not.toThrow()
+    expect(() => new MarginPlanner().take(WETH, ADDRESS_THIS, 1n).sweep(WETH, MSG_SENDER).finalize()).not.toThrow()
+  })
+
+  test('pulling the whole router balance into the account drains it', () => {
+    const p = new MarginPlanner()
+      .take(WETH, ADDRESS_THIS, 1n)
+      .setAccount(0n)
+      .pullToAccount(WETH, CONTRACT_BALANCE, false)
+    expect(() => p.finalize()).not.toThrow()
+  })
+
+  test('unwrap leaves native ETH that must be swept; unwrap(CONTRACT_BALANCE) consumes WETH when weth9 is known', () => {
+    const exit = (sweepNative: boolean) => {
+      const p = new MarginPlanner({ marginRouter: ROUTER, weth9: WETH })
+        .setAccount(0n)
+        .withdrawCollateral(ADAPTER, MARKET, 1n, ROUTER)
+        .unwrap(CONTRACT_BALANCE)
+      return sweepNative ? p.sweep(ZERO, MSG_SENDER) : p
+    }
+    expect(() => exit(true).finalize()).not.toThrow()
+    expect(code(() => exit(false).finalize())).toBe('ROUTER_RESIDUAL')
+  })
+
+  test('wrap and unwrap require weth9, so the residual check always knows what they convert', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER }).setAccount(0n)
+    expect(code(() => p.unwrap(CONTRACT_BALANCE))).toBe('INVALID_PLAN')
+    expect(code(() => p.wrap(CONTRACT_BALANCE))).toBe('INVALID_PLAN')
+  })
+
+  test('native value sent with execute must be consumed or swept', () => {
+    const assertOnly = () =>
+      new MarginPlanner({ nativeValue: 10n ** 18n, weth9: WETH }).setAccount(0n).assertHealth(ADAPTER, MARKET, 1n)
+    expect(code(() => assertOnly().finalize())).toBe('ROUTER_RESIDUAL')
+    expect(() => assertOnly().sweep(ZERO, MSG_SENDER).finalize()).not.toThrow()
+    // wrapping the whole balance consumes the ETH but leaves WETH, which a pull then consumes
+    expect(() =>
+      assertOnly().wrap(CONTRACT_BALANCE).pullToAccount(WETH, CONTRACT_BALANCE, false).finalize()
+    ).not.toThrow()
+    // a fixed wrap may leave ETH behind, so it does not count as consuming it
+    expect(code(() => assertOnly().wrap(1n).pullToAccount(WETH, CONTRACT_BALANCE, false).finalize())).toBe(
+      'ROUTER_RESIDUAL'
+    )
+    expect(() =>
+      new MarginPlanner({ nativeValue: 0n }).setAccount(0n).assertHealth(ADAPTER, MARKET, 1n).finalize()
+    ).not.toThrow()
+    expect(code(() => new MarginPlanner({ nativeValue: -1n }))).toBe('INVALID_AMOUNT')
+  })
+
+  test('two OPEN_DELTA deposits of one currency are not drained by a single delta settle', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .borrow(ADAPTER, MARKET, OPEN_DELTA, ROUTER)
+      .setAccount(1n)
+      .borrow(ADAPTER, MARKET, OPEN_DELTA, ROUTER)
+      .settle(USDC, OPEN_DELTA, false)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+  })
+
+  test('wrap(OPEN_DELTA) mints exactly the WETH debt, which a delta settle consumes', () => {
+    const p = new MarginPlanner({ nativeValue: 10n ** 18n, weth9: WETH })
+      .wrap(OPEN_DELTA)
+      .settle(WETH, OPEN_DELTA, false)
+      .sweep(ZERO, MSG_SENDER)
+    expect(() => p.finalize()).not.toThrow()
+  })
+
+  test('setAccount rejects a subId outside uint256 with the SDK error', () => {
+    expect(code(() => new MarginPlanner().setAccount(-1n))).toBe('INVALID_INPUT')
+    expect(code(() => new MarginPlanner().setAccount(1n << 256n))).toBe('INVALID_INPUT')
+  })
+
+  test('wrap(CONTRACT_BALANCE) moves native to WETH, which must be swept', () => {
+    const p = new MarginPlanner({ weth9: WETH }).take(ZERO, ADDRESS_THIS, 1n).wrap(CONTRACT_BALANCE)
+    expect(code(() => p.finalize())).toBe('ROUTER_RESIDUAL')
+    expect(() => p.sweep(WETH, MSG_SENDER).finalize()).not.toThrow()
+  })
+
+  test('sweeping to the router itself is rejected', () => {
+    expect(code(() => new MarginPlanner().sweep(WETH, ADDRESS_THIS))).toBe('INVALID_RECIPIENT')
+    expect(code(() => new MarginPlanner({ marginRouter: ROUTER }).sweep(WETH, ROUTER))).toBe('INVALID_RECIPIENT')
+  })
+
+  test('allowRouterResidual opts out', () => {
+    const p = new MarginPlanner({ marginRouter: ROUTER }).setAccount(0n).borrow(ADAPTER, MARKET, 1n, ROUTER)
+    expect(() => p.finalize({ allowRouterResidual: true })).not.toThrow()
+  })
+
+  test('rejects a malformed marginRouter or weth9', () => {
+    expect(() => new MarginPlanner({ marginRouter: '0x1234' as Address })).toThrow(MarginSdkError)
+    expect(() => new MarginPlanner({ weth9: 'nope' as Address })).toThrow(MarginSdkError)
   })
 })

@@ -73,7 +73,7 @@ export async function run(ctx: Ctx): Promise<void> {
     recipient: account,
     weth9: ctx.weth,
   })
-  const openPlan = new MarginPlanner()
+  const openPlan = new MarginPlanner({ marginRouter: router })
     .setAccount(SUB_ID) // bind (and lazily deploy) the caller's sub-account
     .pullToAccount(market.collateral, equity, true) // equity via Permit2, straight to the account
     .routeSwap({
@@ -121,7 +121,7 @@ export async function run(ctx: Ctx): Promise<void> {
 
   // -- (b) Repay-from-wallet: inexpressible via the curated entry points ------------------------
   const repay = parseUnits('200', 6)
-  const repayPlan = new MarginPlanner()
+  const repayPlan = new MarginPlanner({ marginRouter: router })
     .setAccount(SUB_ID)
     .pullToAccount(market.debt, repay, true) // USDC from the wallet into the account
     .repay(adapter, market, repay) // repay without selling any collateral

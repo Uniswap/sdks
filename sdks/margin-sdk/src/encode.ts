@@ -13,9 +13,9 @@ import {
 
 import { MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI, PERMIT2_ABI } from './abis.js'
 import { validateAccountRecipient } from './account.js'
-import { FULL_CLOSE, MAX_UINT128, MAX_UINT256, MAX_UINT48, WAD } from './constants.js'
+import { FULL_CLOSE, MAX_UINT128, MAX_UINT48, WAD } from './constants.js'
 import { MarginSdkError } from './errors.js'
-import { validateAddress, validateMarket } from './market.js'
+import { validateAddress, validateMarket, validateUint256 } from './market.js'
 import { toUint128 } from './math.js'
 import { type AddCollateralParams, type DecreaseParams, type IncreaseParams, type Market } from './types.js'
 
@@ -116,13 +116,6 @@ function validateRoute(p: { universalRouter: Address; routeCommands: Hex; routeI
       'INVALID_INPUT',
       `${flow}: routeCommands has ${commandCount} command(s) but routeInputs has ${p.routeInputs.length}; each command needs exactly one input`
     )
-  }
-}
-
-/** A uint256 ABI field: rejects negative values and values past 2^256 - 1 with the SDK's own code. */
-function validateUint256(value: bigint, label: string): void {
-  if (value < 0n || value > MAX_UINT256) {
-    throw new MarginSdkError('INVALID_INPUT', `${label} must be in the uint256 range, got ${value}`)
   }
 }
 

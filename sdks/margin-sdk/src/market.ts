@@ -9,6 +9,7 @@ import {
   zeroAddress,
 } from 'viem'
 
+import { MAX_UINT256 } from './constants.js'
 import { MarginSdkError } from './errors.js'
 import { type Market, type PoolKey } from './types.js'
 
@@ -163,4 +164,11 @@ export function swapZeroForOne(market: Market, input: Address, poolKey: PoolKey)
     throw new MarginSdkError('MARKET_MISMATCH', 'swap input must be one of the market currencies')
   }
   return isAddressEqual(input, poolKey.currency0)
+}
+
+/** A uint256 ABI field: rejects negative values and values past 2^256 - 1 with the SDK's own code. */
+export function validateUint256(value: bigint, label: string): void {
+  if (value < 0n || value > MAX_UINT256) {
+    throw new MarginSdkError('INVALID_INPUT', `${label} must be in the uint256 range, got ${value}`)
+  }
 }

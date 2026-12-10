@@ -177,7 +177,7 @@ export async function run(ctx: Ctx): Promise<void> {
   const nativeSlice = nativePosition.collateralAmount / 10n
   const ethBefore = await ctx.publicClient.getBalance({ address: deployer })
 
-  const nativeExit = new MarginPlanner()
+  const nativeExit = new MarginPlanner({ marginRouter: router, weth9: weth })
     .setAccount(NATIVE_SUB_ID)
     .withdrawCollateral(adapter, market, nativeSlice, router) // stage on the router, not the owner
     .assertHealth(adapter, market, (nativePosition.maxLtv * 90n) / 100n)
