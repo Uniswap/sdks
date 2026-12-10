@@ -1,4 +1,4 @@
-import { type Address, type PublicClient, isAddressEqual, zeroAddress } from 'viem'
+import { type Address, type PublicClient, isAddress, isAddressEqual, zeroAddress } from 'viem'
 
 import {
   AAVE_LENDING_ADAPTER_ABI,
@@ -9,6 +9,7 @@ import {
   COMPOUND_V3_LENDING_ADAPTER_ABI,
 } from './abis.js'
 import { type LendingVenue, type MarginAddresses } from './addresses.js'
+import { MarginSdkError } from './errors.js'
 import { EMPTY_MARKET_DATA, encodeAaveV4MarketData, encodeMorphoMarketData } from './market.js'
 import { type Market } from './types.js'
 
@@ -19,6 +20,11 @@ import { type Market } from './types.js'
  * from their own reserve/asset lists; Morpho Blue has no onchain market registry (anyone can
  * permissionlessly create one with an arbitrary oracle/irm), so it is discovered from Morpho's
  * public API instead.
+ *
+ * Discovery returns the pairs each venue currently lists as usable, after the cheap gates below;
+ * it does not prove a position will open. Venue-level limits it does not model (supply and borrow
+ * cap headroom on Aave, borrow caps and liquidity everywhere, siloed borrowing) are left to
+ * `isSupportedMarket` and to simulating the position call.
  */
 
 export interface DiscoveredMarket {
@@ -42,15 +48,19 @@ function marketPasses(collateral: Address, debt: Address, filter?: MarketDiscove
 
 // ---------------------------------------------------------------------------
 // Aave v3: any reserve can sit on either side of a market. Discovery enumerates every reserve via
-// the adapter's own data provider and gates on the flags the router cares about (active, not
-// frozen, and collateral- or borrow-enabled).
+// the adapter's own data provider and gates on the flags that decide whether a new position can
+// open (active, not frozen, not paused, and collateral- or borrow-enabled).
 // ---------------------------------------------------------------------------
 
 /**
- * Discovers every (collateral, debt) pair the Aave v3 adapter can route, by enumerating all Aave
- * reserves through the data provider the adapter itself resolves (`adapter.dataProvider()`) and
- * keeping only active, unfrozen reserves on each side. `market.data` is always empty: Aave v3 has
- * one market per asset pair, fully determined by the Pool the adapter is bound to.
+ * Discovers the (collateral, debt) pairs the Aave v3 adapter lists as usable, by enumerating all
+ * Aave reserves through the data provider the adapter itself resolves (`adapter.dataProvider()`).
+ * Both sides must be active, unfrozen, and unpaused. Collateral must also have a nonzero LTV
+ * (`usageAsCollateralEnabled` only reflects a nonzero liquidation threshold, so an LTV-0 asset
+ * being phased out cannot back a new borrow) and no debt ceiling (isolation-mode collateral can
+ * only borrow isolation-enabled assets up to that ceiling, which discovery does not model). Debt
+ * must be borrow-enabled. `market.data` is always empty: Aave v3 has one market per asset pair,
+ * fully determined by the Pool the adapter is bound to.
  */
 export async function discoverAaveV3Markets(
   client: PublicClient,
@@ -61,7 +71,7 @@ export async function discoverAaveV3Markets(
 }
 
 /**
- * Discovers every (collateral, debt) pair the SparkLend adapter can route. SparkLend is an Aave v3
+ * Discovers the (collateral, debt) pairs the SparkLend adapter lists as usable. SparkLend is an Aave v3
  * fork and its adapter is the `AaveLendingAdapter` bound to Spark's PoolAddressesProvider, so this
  * is Aave v3 discovery over Spark's data provider (same `getAllReservesTokens` and ten-output
  * `getReserveConfigurationData`, verified against the live mainnet deployment), tagged `sparkLend`.
@@ -91,18 +101,15 @@ async function discoverAaveV3StyleMarkets(
     abi: AAVE_V3_DATA_PROVIDER_ABI,
     functionName: 'getAllReservesTokens',
   })
-  const configs = await client.multicall({
-    contracts: tokens.map(
-      (t) =>
-        ({
-          address: dataProvider,
-          abi: AAVE_V3_DATA_PROVIDER_ABI,
-          functionName: 'getReserveConfigurationData',
-          args: [t.tokenAddress],
-        } as const)
-    ),
-    allowFailure: false,
-  })
+  const call = <F extends 'getReserveConfigurationData' | 'getPaused' | 'getDebtCeiling'>(functionName: F) =>
+    tokens.map(
+      (t) => ({ address: dataProvider, abi: AAVE_V3_DATA_PROVIDER_ABI, functionName, args: [t.tokenAddress] } as const)
+    )
+  const [configs, paused, debtCeilings] = await Promise.all([
+    client.multicall({ contracts: call('getReserveConfigurationData'), allowFailure: false }),
+    client.multicall({ contracts: call('getPaused'), allowFailure: false }),
+    client.multicall({ contracts: call('getDebtCeiling'), allowFailure: false }),
+  ])
 
   // getReserveConfigurationData has ten separate top-level outputs (not one struct), so viem
   // decodes it as a positional tuple: [decimals, ltv, liquidationThreshold, liquidationBonus,
@@ -111,9 +118,11 @@ async function discoverAaveV3StyleMarkets(
   const collateralEligible: Address[] = []
   const debtEligible: Address[] = []
   tokens.forEach((token, i) => {
-    const [, , , , , usageAsCollateralEnabled, borrowingEnabled, , isActive, isFrozen] = configs[i]
-    const usable = isActive && !isFrozen
-    if (usable && usageAsCollateralEnabled) collateralEligible.push(token.tokenAddress)
+    const [, ltv, , , , usageAsCollateralEnabled, borrowingEnabled, , isActive, isFrozen] = configs[i]
+    const usable = isActive && !isFrozen && !paused[i]
+    if (usable && usageAsCollateralEnabled && ltv > 0n && debtCeilings[i] === 0n) {
+      collateralEligible.push(token.tokenAddress)
+    }
     if (usable && borrowingEnabled) debtEligible.push(token.tokenAddress)
   })
 
@@ -129,17 +138,20 @@ async function discoverAaveV3StyleMarkets(
 }
 
 // ---------------------------------------------------------------------------
-// Aave v4: reserves are keyed by a dense `reserveId` sequence starting at 0 with no enumeration
-// method; an unused id reverts `ReserveNotListed` (verified onchain), so discovery scans ids until
-// the scan limit and keeps only the ones that resolved.
+// Aave v4: reserves are keyed by a dense `reserveId` sequence starting at 0, bounded by the
+// Spoke's `getReserveCount`; an unused id reverts `ReserveNotListed` (verified onchain), so
+// discovery scans every id below the count and keeps only the ones that resolved.
 // ---------------------------------------------------------------------------
 
-/** Reserve ids scanned by {@link discoverAaveV4Markets} when `opts.maxReserveId` is not set. */
+/**
+ * The most reserve ids {@link discoverAaveV4Markets} scans when `opts.maxReserveId` is not set: a
+ * guard on the multicall size, far above any live Spoke (15 reserves on mainnet in 2026-12).
+ */
 export const AAVE_V4_DEFAULT_MAX_RESERVE_ID = 256
 
 /**
- * Discovers every (collateral, debt) reserve pair the Aave v4 adapter can route, by scanning
- * reserve ids on the Spoke the adapter is bound to (`adapter.spoke()`) and keeping pairs where
+ * Discovers the (collateral, debt) reserve pairs the Aave v4 adapter lists as usable, by scanning
+ * every reserve id the Spoke the adapter is bound to (`adapter.spoke()`) reports and keeping pairs where
  * both reserves are unpaused/unfrozen, the collateral side has a nonzero collateral factor, and
  * the debt side is borrowable. `market.data` encodes `(collateralReserveId, debtReserveId)`.
  */
@@ -154,11 +166,23 @@ export async function discoverAaveV4Markets(
     abi: AAVE_V4_LENDING_ADAPTER_ABI,
     functionName: 'spoke',
   })
-  const maxReserveId = opts?.maxReserveId ?? AAVE_V4_DEFAULT_MAX_RESERVE_ID
+  const reserveCount = await client.readContract({
+    address: spoke,
+    abi: AAVE_V4_SPOKE_RESERVES_ABI,
+    functionName: 'getReserveCount',
+  })
+  const limit = opts?.maxReserveId ?? AAVE_V4_DEFAULT_MAX_RESERVE_ID
+  if (reserveCount > BigInt(limit)) {
+    // a silently partial list reads as complete: refuse rather than truncate
+    throw new MarginSdkError(
+      'DISCOVERY_FAILED',
+      `aaveV4: the Spoke lists ${reserveCount} reserves, above the scan limit ${limit}; raise maxReserveId`
+    )
+  }
 
   const reserveResults = await client.multicall({
     contracts: Array.from(
-      { length: maxReserveId },
+      { length: Number(reserveCount) },
       (_, id) =>
         ({
           address: spoke,
@@ -253,10 +277,12 @@ export async function discoverAaveV4Markets(
 // ---------------------------------------------------------------------------
 
 /**
- * Discovers every (collateral, debt) pair the Compound v3 adapter can route. The debt side is
+ * Discovers the (collateral, debt) pairs the Compound v3 adapter lists as usable. The debt side is
  * always the Comet's base token (`adapter.baseToken()`); collateral options are the Comet's
- * registered assets (`numAssets()` / `getAssetInfo(i)`, read from `adapter.comet()`). `market.data`
- * is always empty: Compound v3 has one market per Comet, fully determined by the Comet address.
+ * registered assets (`numAssets()` / `getAssetInfo(i)`, read from `adapter.comet()`). Returns
+ * nothing while the Comet pauses supply or withdraw (borrowing is a base-token withdraw), and
+ * skips assets with a zero borrow collateral factor or no supply-cap headroom. `market.data` is
+ * always empty: Compound v3 has one market per Comet, fully determined by the Comet address.
  */
 export async function discoverCompoundV3Markets(
   client: PublicClient,
@@ -269,11 +295,12 @@ export async function discoverCompoundV3Markets(
   ])
   if (filter?.debtToken && !isAddressEqual(debt, filter.debtToken)) return []
 
-  const numAssets = await client.readContract({
-    address: comet,
-    abi: COMPOUND_V3_COMET_ASSETS_ABI,
-    functionName: 'numAssets',
-  })
+  const [numAssets, supplyPaused, withdrawPaused] = await Promise.all([
+    client.readContract({ address: comet, abi: COMPOUND_V3_COMET_ASSETS_ABI, functionName: 'numAssets' }),
+    client.readContract({ address: comet, abi: COMPOUND_V3_COMET_ASSETS_ABI, functionName: 'isSupplyPaused' }),
+    client.readContract({ address: comet, abi: COMPOUND_V3_COMET_ASSETS_ABI, functionName: 'isWithdrawPaused' }),
+  ])
+  if (supplyPaused || withdrawPaused) return []
   const assets = await client.multicall({
     contracts: Array.from(
       { length: numAssets },
@@ -282,12 +309,27 @@ export async function discoverCompoundV3Markets(
     ),
     allowFailure: false,
   })
+  const totals = await client.multicall({
+    contracts: assets.map(
+      (info) =>
+        ({
+          address: comet,
+          abi: COMPOUND_V3_COMET_ASSETS_ABI,
+          functionName: 'totalsCollateral',
+          args: [info.asset],
+        } as const)
+    ),
+    allowFailure: false,
+  })
 
   const out: DiscoveredMarket[] = []
-  for (const info of assets) {
-    if (!marketPasses(info.asset, debt, filter)) continue
+  assets.forEach((info, i) => {
+    if (info.borrowCollateralFactor === 0n) return
+    const [totalSupplyAsset] = totals[i]
+    if (totalSupplyAsset >= info.supplyCap) return
+    if (!marketPasses(info.asset, debt, filter)) return
     out.push({ venue: 'compoundV3', adapter, market: { collateral: info.asset, debt, data: EMPTY_MARKET_DATA } })
-  }
+  })
   return out
 }
 
@@ -306,12 +348,27 @@ export interface MorphoMarketFilter extends MarketDiscoveryFilter {
   listedOnly?: boolean
   /** Overrides the Morpho API base URL (e.g. a self-hosted mirror). Default `https://api.morpho.org`. */
   apiUrl?: string
+  /** Per-request timeout in milliseconds. Default 10_000. Ignored when `signal` is set. */
+  timeoutMs?: number
+  /** Aborts the requests (replaces the default timeout). */
+  signal?: AbortSignal
+}
+
+/** Morpho discovery's result: the markets, and whether pagination stopped before the last page. */
+export interface MorphoDiscoveryResult {
+  markets: DiscoveredMarket[]
+  /**
+   * True when the API still had pages after `MORPHO_MAX_PAGES`: the list is incomplete. Narrow the
+   * query with `collateralToken`/`debtToken` to get a complete answer.
+   */
+  truncated: boolean
 }
 
 const MORPHO_DEFAULT_API_URL = 'https://api.morpho.org'
 const MORPHO_PAGE_LIMIT = 100
 /** Caps pagination for an unfiltered query; narrow with `collateralToken`/`debtToken` instead of raising this. */
-const MORPHO_MAX_PAGES = 20
+export const MORPHO_MAX_PAGES = 20
+const MORPHO_DEFAULT_TIMEOUT_MS = 10_000
 
 interface MorphoRestMarket {
   loan_token: Address
@@ -326,15 +383,54 @@ interface MorphoRestMarketsResponse {
   cursor: string | null
 }
 
+function discoveryFailed(message: string): MarginSdkError {
+  return new MarginSdkError('DISCOVERY_FAILED', `Morpho API: ${message}`)
+}
+
+/** Validates the response shape at the API boundary, so a malformed body fails with a clear error. */
+function parseMorphoResponse(body: unknown): MorphoRestMarketsResponse {
+  if (typeof body !== 'object' || body === null || !Array.isArray((body as { data?: unknown }).data)) {
+    throw discoveryFailed('response has no data array')
+  }
+  const { data, cursor } = body as { data: unknown[]; cursor?: unknown }
+  if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') {
+    throw discoveryFailed('response cursor is not a string')
+  }
+  data.forEach((entry, i) => {
+    const m = entry as Partial<Record<keyof MorphoRestMarket, unknown>>
+    for (const field of ['loan_token', 'collateral_token', 'oracle_address', 'irm_address'] as const) {
+      if (typeof m?.[field] !== 'string' || !isAddress(m[field] as string, { strict: false })) {
+        throw discoveryFailed(`market ${i} has an invalid ${field}`)
+      }
+    }
+    if (typeof m.lltv_wad !== 'string' || !/^\d+$/.test(m.lltv_wad)) {
+      throw discoveryFailed(`market ${i} has an invalid lltv_wad`)
+    }
+  })
+  return { data: data as MorphoRestMarket[], cursor: (cursor as string | null | undefined) ?? null }
+}
+
+/** An idle Morpho market (no collateral, oracle, or LLTV) can never back a borrow. */
+function isIdleMorphoMarket(m: MorphoRestMarket): boolean {
+  return (
+    isAddressEqual(m.collateral_token, zeroAddress) ||
+    isAddressEqual(m.oracle_address, zeroAddress) ||
+    BigInt(m.lltv_wad) === 0n
+  )
+}
+
 /**
  * Discovers Morpho Blue markets via Morpho's public REST API (`GET /v1/blue/markets`), the
  * documented default over its GraphQL counterpart. `market.data` encodes `(oracle, irm, lltv)`.
+ * Idle markets (zero collateral, oracle, or LLTV) are skipped. Each request times out after
+ * `timeoutMs`; network failures, non-2xx responses, and malformed bodies throw
+ * `DISCOVERY_FAILED`. `truncated` reports a result cut off at {@link MORPHO_MAX_PAGES}.
  */
 export async function discoverMorphoMarkets(
   chainId: number,
   adapter: Address,
   filter?: MorphoMarketFilter
-): Promise<DiscoveredMarket[]> {
+): Promise<MorphoDiscoveryResult> {
   const baseUrl = filter?.apiUrl ?? MORPHO_DEFAULT_API_URL
   const listedOnly = filter?.listedOnly ?? true
 
@@ -350,14 +446,27 @@ export async function discoverMorphoMarkets(
     if (filter?.debtToken) params.set('loan_token', `${chainId}:${filter.debtToken}`)
     if (cursor) params.set('cursor', cursor)
 
-    const response = await fetch(`${baseUrl}/v1/blue/markets?${params.toString()}`, {
-      headers: { accept: 'application/json' },
-    })
-    if (!response.ok) {
-      throw new Error(`Morpho API request failed: ${response.status} ${response.statusText}`)
+    let response: Response
+    try {
+      response = await fetch(`${baseUrl}/v1/blue/markets?${params.toString()}`, {
+        headers: { accept: 'application/json' },
+        signal: filter?.signal ?? AbortSignal.timeout(filter?.timeoutMs ?? MORPHO_DEFAULT_TIMEOUT_MS),
+      })
+    } catch (error) {
+      throw discoveryFailed(`request failed (${(error as Error).name}: ${(error as Error).message})`)
     }
-    const body = (await response.json()) as MorphoRestMarketsResponse
+    if (!response.ok) {
+      throw discoveryFailed(`request failed: ${response.status} ${response.statusText}`)
+    }
+    let json: unknown
+    try {
+      json = await response.json()
+    } catch {
+      throw discoveryFailed('response is not JSON')
+    }
+    const body = parseMorphoResponse(json)
     for (const m of body.data) {
+      if (isIdleMorphoMarket(m)) continue
       out.push({
         venue: 'morphoBlue',
         adapter,
@@ -368,10 +477,10 @@ export async function discoverMorphoMarkets(
         },
       })
     }
-    if (!body.cursor) break
+    if (!body.cursor) return { markets: out, truncated: false }
     cursor = body.cursor
   }
-  return out
+  return { markets: out, truncated: true }
 }
 
 // ---------------------------------------------------------------------------
@@ -379,33 +488,85 @@ export async function discoverMorphoMarkets(
 // ---------------------------------------------------------------------------
 
 export interface DiscoverAllMarketsOptions extends MarketDiscoveryFilter {
-  /** Morpho-specific overrides (`listedOnly`, `apiUrl`); the shared token filter applies to it too. */
-  morpho?: Pick<MorphoMarketFilter, 'listedOnly' | 'apiUrl'>
-  /** Aave v4-specific overrides (how many reserve ids to scan). */
+  /**
+   * Morpho-specific overrides (`listedOnly`, `apiUrl`, `timeoutMs`, `signal`); the shared token
+   * filter applies to it too.
+   */
+  morpho?: Pick<MorphoMarketFilter, 'listedOnly' | 'apiUrl' | 'timeoutMs' | 'signal'>
+  /** Aave v4-specific overrides (the most reserve ids to scan). */
   aaveV4?: { maxReserveId?: number }
 }
 
+/** One adapter whose discovery failed; the other venues' markets are still returned. */
+export interface DiscoveryFailure {
+  venue: LendingVenue
+  adapter: Address
+  error: unknown
+}
+
+/** {@link discoverAllMarkets}'s result: what answered, what failed, and whether anything was cut off. */
+export interface MarketDiscoveryResult {
+  markets: DiscoveredMarket[]
+  /** Adapters whose discovery threw (an API outage, a failed RPC read). Empty when all answered. */
+  failures: DiscoveryFailure[]
+  /** True when any venue's result was cut off by pagination (see `MorphoDiscoveryResult`). */
+  truncated: boolean
+}
+
 /**
- * Discovers every market across every adapter `addresses.lendingAdapters` lists, tagging each
- * result with the adapter that routes it. Adapters run concurrently; a venue absent from
- * `addresses` (not yet deployed on this chain) is skipped rather than erroring.
+ * Discovers markets across every adapter `addresses.lendingAdapters` lists, tagging each result
+ * with the adapter that routes it. Adapters run concurrently and fail independently: a Morpho API
+ * outage or one bad RPC read lands in `failures` while the other venues still return, so a UI can
+ * degrade to the venues that answered. A venue absent from `addresses` (not deployed on this
+ * chain) is skipped rather than erroring.
  */
 export async function discoverAllMarkets(
   client: PublicClient,
   chainId: number,
   addresses: MarginAddresses,
   opts?: DiscoverAllMarketsOptions
-): Promise<DiscoveredMarket[]> {
+): Promise<MarketDiscoveryResult> {
   const filter: MarketDiscoveryFilter = { collateralToken: opts?.collateralToken, debtToken: opts?.debtToken }
   const { morphoBlue = [], aaveV3 = [], aaveV4 = [], compoundV3 = [], sparkLend = [] } = addresses.lendingAdapters
-  const tasks: Promise<DiscoveredMarket[]>[] = [
-    ...morphoBlue.map((adapter) => discoverMorphoMarkets(chainId, adapter, { ...filter, ...opts?.morpho })),
-    ...aaveV3.map((adapter) => discoverAaveV3Markets(client, adapter, filter)),
-    ...aaveV4.map((adapter) => discoverAaveV4Markets(client, adapter, filter, opts?.aaveV4)),
-    ...compoundV3.map((adapter) => discoverCompoundV3Markets(client, adapter, filter)),
-    ...sparkLend.map((adapter) => discoverSparkLendMarkets(client, adapter, filter)),
+  type Task = { venue: LendingVenue; adapter: Address; run: () => Promise<MorphoDiscoveryResult> }
+  const complete = (p: Promise<DiscoveredMarket[]>) => p.then((markets) => ({ markets, truncated: false }))
+  const tasks: Task[] = [
+    ...morphoBlue.map((adapter) => ({
+      venue: 'morphoBlue' as const,
+      adapter,
+      run: () => discoverMorphoMarkets(chainId, adapter, { ...filter, ...opts?.morpho }),
+    })),
+    ...aaveV3.map((adapter) => ({
+      venue: 'aaveV3' as const,
+      adapter,
+      run: () => complete(discoverAaveV3Markets(client, adapter, filter)),
+    })),
+    ...aaveV4.map((adapter) => ({
+      venue: 'aaveV4' as const,
+      adapter,
+      run: () => complete(discoverAaveV4Markets(client, adapter, filter, opts?.aaveV4)),
+    })),
+    ...compoundV3.map((adapter) => ({
+      venue: 'compoundV3' as const,
+      adapter,
+      run: () => complete(discoverCompoundV3Markets(client, adapter, filter)),
+    })),
+    ...sparkLend.map((adapter) => ({
+      venue: 'sparkLend' as const,
+      adapter,
+      run: () => complete(discoverSparkLendMarkets(client, adapter, filter)),
+    })),
   ]
 
-  const results = await Promise.all(tasks)
-  return results.flat()
+  const settled = await Promise.allSettled(tasks.map((task) => task.run()))
+  const result: MarketDiscoveryResult = { markets: [], failures: [], truncated: false }
+  settled.forEach((outcome, i) => {
+    if (outcome.status === 'fulfilled') {
+      result.markets.push(...outcome.value.markets)
+      result.truncated ||= outcome.value.truncated
+    } else {
+      result.failures.push({ venue: tasks[i].venue, adapter: tasks[i].adapter, error: outcome.reason })
+    }
+  })
+  return result
 }

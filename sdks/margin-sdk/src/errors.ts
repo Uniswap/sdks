@@ -19,6 +19,7 @@ export type MarginErrorCode =
   | 'INVALID_DEADLINE'
   | 'INVALID_RECIPIENT'
   | 'INVALID_PLAN'
+  | 'DISCOVERY_FAILED'
   | 'INVALID_INPUT'
 
 /**
