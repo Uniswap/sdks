@@ -79,10 +79,10 @@ describe('read descriptors', () => {
       // encoding against the SDK ABI proves the descriptor's args match the function's inputs
       expect(() =>
         encodeFunctionData({
-          abi: call.abi as never,
-          functionName: call.functionName as never,
-          args: call.args as never,
-        })
+          abi: call.abi,
+          functionName: call.functionName,
+          args: call.args,
+        } as unknown as Parameters<typeof encodeFunctionData>[0])
       ).not.toThrow()
     })
   }

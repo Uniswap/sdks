@@ -1,4 +1,14 @@
-import { type Address, type Hex, encodeFunctionData, isAddressEqual, zeroAddress } from 'viem'
+import {
+  type Abi,
+  type Address,
+  type ContractFunctionArgs,
+  type ContractFunctionName,
+  type GetValue,
+  type Hex,
+  encodeFunctionData,
+  isAddressEqual,
+  zeroAddress,
+} from 'viem'
 
 import { MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI, PERMIT2_ABI } from './abis.js'
 import { validateAccountRecipient } from './account.js'
@@ -44,25 +54,34 @@ export function validateDeadline(deadline: bigint): void {
  * The SDK validates the same inputs offchain first.
  */
 
-/** A framework-agnostic contract write descriptor. */
-export interface ContractWrite {
-  address: Address
-  abi: typeof MARGIN_ROUTER_ABI
-  functionName: string
-  args: readonly unknown[]
-  value?: bigint
-}
+type WriteMutability = 'nonpayable' | 'payable'
 
 /**
- * A write descriptor targeting a MarginAccount directly rather than the router — the owner escape
- * hatch. Same shape as {@link ContractWrite} with the account ABI.
+ * A framework-agnostic contract write descriptor, typed from the ABI: `functionName` is the literal
+ * function and `args` its exact argument tuple, so the descriptor spreads into viem
+ * `simulateContract`/`writeContract` (and wagmi `useWriteContract`) without casts. `value` is
+ * only accepted for payable functions.
  */
-export interface AccountContractWrite {
+export type ContractWrite<
+  TAbi extends Abi = typeof MARGIN_ROUTER_ABI,
+  TFunctionName extends ContractFunctionName<TAbi, WriteMutability> = ContractFunctionName<TAbi, WriteMutability>
+> = {
   address: Address
-  abi: typeof MARGIN_ACCOUNT_ABI
-  functionName: string
-  args: readonly unknown[]
-}
+  abi: TAbi
+  functionName: TFunctionName
+  args: ContractFunctionArgs<TAbi, WriteMutability, TFunctionName>
+} & GetValue<TAbi, TFunctionName>
+
+/**
+ * A write descriptor targeting a MarginAccount directly rather than the router (the owner escape
+ * hatch). Same shape as {@link ContractWrite} with the account ABI.
+ */
+export type AccountContractWrite<
+  TFunctionName extends ContractFunctionName<typeof MARGIN_ACCOUNT_ABI, WriteMutability> = ContractFunctionName<
+    typeof MARGIN_ACCOUNT_ABI,
+    WriteMutability
+  >
+> = ContractWrite<typeof MARGIN_ACCOUNT_ABI, TFunctionName>
 
 /** Mirrors onchain `IneffectiveLtvBound`: a supplied bound at or above 100% can never bind. */
 function validateLtvBound(maxLtvAfter: bigint, context: string): void {
@@ -166,7 +185,7 @@ export function increasePositionCall(p: {
   marginRouter: Address
   params: IncreaseParams
   nativeEquity?: bigint
-}): ContractWrite {
+}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'increasePosition'> {
   const isNative = (p.nativeEquity ?? 0n) > 0n
   return {
     address: p.marginRouter,
@@ -254,7 +273,10 @@ export function encodeDecreasePosition(params: DecreaseParams): Hex {
 }
 
 /** `decreasePosition` write descriptor. */
-export function decreasePositionCall(p: { marginRouter: Address; params: DecreaseParams }): ContractWrite {
+export function decreasePositionCall(p: {
+  marginRouter: Address
+  params: DecreaseParams
+}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'decreasePosition'> {
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,
@@ -277,7 +299,7 @@ export function encodeClosePosition(params: Omit<DecreaseParams, 'debtToRepay' |
 export function closePositionCall(p: {
   marginRouter: Address
   params: Omit<DecreaseParams, 'debtToRepay' | 'maxLtvAfter'>
-}): ContractWrite {
+}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'decreasePosition'> {
   return decreasePositionCall({
     marginRouter: p.marginRouter,
     params: { ...p.params, debtToRepay: FULL_CLOSE, maxLtvAfter: 0n },
@@ -329,7 +351,7 @@ export function addCollateralCall(p: {
   marginRouter: Address
   params: AddCollateralParams
   nativeAmount?: bigint
-}): ContractWrite {
+}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'addCollateral'> {
   const isNative = (p.nativeAmount ?? 0n) > 0n
   return {
     address: p.marginRouter,
@@ -407,7 +429,7 @@ export function encodeAccountWithdrawCollateral(params: AccountWithdrawCollatera
 export function accountWithdrawCollateralCall(p: {
   account: Address
   params: AccountWithdrawCollateralParams
-}): AccountContractWrite {
+}): AccountContractWrite<'withdrawCollateral'> {
   validateAddress(p.account, 'account')
   return {
     address: p.account,
@@ -461,7 +483,7 @@ export function encodeAccountSupplyCollateral(params: AccountMarketAmountParams)
 export function accountSupplyCollateralCall(p: {
   account: Address
   params: AccountMarketAmountParams
-}): AccountContractWrite {
+}): AccountContractWrite<'supplyCollateral'> {
   validateAddress(p.account, 'account')
   return {
     address: p.account,
@@ -486,7 +508,10 @@ export function encodeAccountRepay(params: AccountMarketAmountParams): Hex {
 }
 
 /** Account-direct `repay` write descriptor. `FULL_CLOSE` repays everything by shares. */
-export function accountRepayCall(p: { account: Address; params: AccountMarketAmountParams }): AccountContractWrite {
+export function accountRepayCall(p: {
+  account: Address
+  params: AccountMarketAmountParams
+}): AccountContractWrite<'repay'> {
   validateAddress(p.account, 'account')
   return {
     address: p.account,
@@ -519,7 +544,10 @@ export function encodeAccountBorrow(params: AccountBorrowParams): Hex {
 }
 
 /** Account-direct `borrow` write descriptor. */
-export function accountBorrowCall(p: { account: Address; params: AccountBorrowParams }): AccountContractWrite {
+export function accountBorrowCall(p: {
+  account: Address
+  params: AccountBorrowParams
+}): AccountContractWrite<'borrow'> {
   validateAddress(p.account, 'account')
   validateAccountRecipient(p.params.to, 'borrow')
   return {
@@ -568,7 +596,7 @@ export function encodeAccountSweep(params: AccountSweepParams): Hex {
 }
 
 /** Account-direct `sweep` write descriptor. */
-export function accountSweepCall(p: { account: Address; params: AccountSweepParams }): AccountContractWrite {
+export function accountSweepCall(p: { account: Address; params: AccountSweepParams }): AccountContractWrite<'sweep'> {
   validateAddress(p.account, 'account')
   return {
     address: p.account,
@@ -593,7 +621,7 @@ export function executeCall(p: {
   unlockData: Hex
   deadline: bigint
   value?: bigint
-}): ContractWrite {
+}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'execute'> {
   validateDeadline(p.deadline)
   return {
     address: p.marginRouter,

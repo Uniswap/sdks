@@ -49,8 +49,8 @@ describe('market validation', () => {
   })
 
   test('rejects native-ETH and self-pairs', () => {
-    expect(() => validateMarket({ collateral: ZERO, debt: USDC })).toThrow(MarginSdkError)
-    expect(() => validateMarket({ collateral: WETH, debt: WETH })).toThrow(MarginSdkError)
+    expect(() => validateMarket({ collateral: ZERO, debt: USDC, data: '0x' })).toThrow(MarginSdkError)
+    expect(() => validateMarket({ collateral: WETH, debt: WETH, data: '0x' })).toThrow(MarginSdkError)
   })
 })
 

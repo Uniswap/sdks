@@ -1,4 +1,4 @@
-import { type Abi, type Address, type PublicClient } from 'viem'
+import { type Abi, type Address, type ContractFunctionArgs, type ContractFunctionName, type PublicClient } from 'viem'
 
 import { LENDING_ADAPTER_ABI, MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI } from './abis.js'
 import { type Market, type PositionData } from './types.js'
@@ -16,22 +16,26 @@ import { type Market, type PositionData } from './types.js'
  * changes. All position amounts are interest-accrued.
  */
 
-/** A framework-agnostic contract read descriptor. */
-export interface ContractCall<TAbi extends Abi = Abi> {
+type ReadMutability = 'pure' | 'view'
+
+/**
+ * A framework-agnostic contract read descriptor, typed from the ABI: `functionName` is the literal
+ * function and `args` its exact argument tuple, so the descriptor drops into viem `readContract`,
+ * `multicall`, or wagmi `useReadContract(s)` without casts and the result type is inferred.
+ */
+export type ContractCall<
+  TAbi extends Abi = Abi,
+  TFunctionName extends ContractFunctionName<TAbi, ReadMutability> = ContractFunctionName<TAbi, ReadMutability>
+> = {
   address: Address
   abi: TAbi
-  functionName: string
-  args: readonly unknown[]
+  functionName: TFunctionName
+  args: ContractFunctionArgs<TAbi, ReadMutability, TFunctionName>
 }
 
 /** Execute a descriptor against a viem `PublicClient`. */
 export async function readContract<T>(client: PublicClient, call: ContractCall): Promise<T> {
-  return client.readContract({
-    address: call.address,
-    abi: call.abi,
-    functionName: call.functionName,
-    args: call.args,
-  }) as Promise<T>
+  return client.readContract(call as Parameters<PublicClient['readContract']>[0]) as Promise<T>
 }
 
 // ---------------------------------------------------------------------------
@@ -43,7 +47,7 @@ export function accountOfCall(p: {
   marginRouter: Address
   owner: Address
   subId?: bigint
-}): ContractCall<typeof MARGIN_ROUTER_ABI> {
+}): ContractCall<typeof MARGIN_ROUTER_ABI, 'accountOf'> {
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,
@@ -77,7 +81,7 @@ export async function isAccountDeployed(client: PublicClient, account: Address):
 export function isSupportedMarketCall(p: {
   adapter: Address
   market: Market
-}): ContractCall<typeof LENDING_ADAPTER_ABI> {
+}): ContractCall<typeof LENDING_ADAPTER_ABI, 'isSupportedMarket'> {
   return { address: p.adapter, abi: LENDING_ADAPTER_ABI, functionName: 'isSupportedMarket', args: [p.market] }
 }
 
@@ -94,12 +98,15 @@ export function positionOfCall(p: {
   adapter: Address
   account: Address
   market: Market
-}): ContractCall<typeof LENDING_ADAPTER_ABI> {
+}): ContractCall<typeof LENDING_ADAPTER_ABI, 'positionOf'> {
   return { address: p.adapter, abi: LENDING_ADAPTER_ABI, functionName: 'positionOf', args: [p.account, p.market] }
 }
 
 /** `adapter.maxLtvWad(market)` — the market's maximum (liquidation) LTV (WAD, 1e18 == 100%). */
-export function maxLtvCall(p: { adapter: Address; market: Market }): ContractCall<typeof LENDING_ADAPTER_ABI> {
+export function maxLtvCall(p: {
+  adapter: Address
+  market: Market
+}): ContractCall<typeof LENDING_ADAPTER_ABI, 'maxLtvWad'> {
   return { address: p.adapter, abi: LENDING_ADAPTER_ABI, functionName: 'maxLtvWad', args: [p.market] }
 }
 
@@ -108,7 +115,7 @@ export function currentLtvCall(p: {
   adapter: Address
   account: Address
   market: Market
-}): ContractCall<typeof LENDING_ADAPTER_ABI> {
+}): ContractCall<typeof LENDING_ADAPTER_ABI, 'currentLtvWad'> {
   return { address: p.adapter, abi: LENDING_ADAPTER_ABI, functionName: 'currentLtvWad', args: [p.account, p.market] }
 }
 
@@ -120,7 +127,7 @@ export function describePositionCall(p: {
   adapter: Address
   account: Address
   market: Market
-}): ContractCall<typeof LENDING_ADAPTER_ABI> {
+}): ContractCall<typeof LENDING_ADAPTER_ABI, 'describePosition'> {
   return {
     address: p.adapter,
     abi: LENDING_ADAPTER_ABI,
@@ -146,11 +153,11 @@ export async function getPosition(
 // ---------------------------------------------------------------------------
 
 /** `account.owner()` — the immutable owner baked into the clone bytecode. */
-export function accountOwnerCall(account: Address): ContractCall<typeof MARGIN_ACCOUNT_ABI> {
+export function accountOwnerCall(account: Address): ContractCall<typeof MARGIN_ACCOUNT_ABI, 'owner'> {
   return { address: account, abi: MARGIN_ACCOUNT_ABI, functionName: 'owner', args: [] }
 }
 
 /** `account.manager()` — the immutable manager (the MarginRouter) baked into the clone bytecode. */
-export function accountManagerCall(account: Address): ContractCall<typeof MARGIN_ACCOUNT_ABI> {
+export function accountManagerCall(account: Address): ContractCall<typeof MARGIN_ACCOUNT_ABI, 'manager'> {
   return { address: account, abi: MARGIN_ACCOUNT_ABI, functionName: 'manager', args: [] }
 }

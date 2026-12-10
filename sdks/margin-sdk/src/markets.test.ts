@@ -111,7 +111,7 @@ describe('discoverMorphoMarkets', () => {
 
   test('throws on a non-ok response', async () => {
     globalThis.fetch = (async () =>
-      new Response('nope', { status: 500, statusText: 'Internal Server Error' })) as typeof fetch
+      new Response('nope', { status: 500, statusText: 'Internal Server Error' })) as unknown as typeof fetch
     await expect(discoverMorphoMarkets(1, ADAPTER)).rejects.toThrow(/500/)
   })
 })

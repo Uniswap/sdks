@@ -31,10 +31,10 @@
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "build:esm": "tsc -p tsconfig.esm.json",
     "build:types": "tsc -p tsconfig.types.json",
-    "typecheck": "tsc -p tsconfig.base.json --noEmit",
+    "typecheck": "tsc -p tsconfig.base.json --noEmit && tsc -p tsconfig.test.json",
     "release": "changeset publish",
     "lint": "eslint src --ext .ts",
-    "test": "bun test && bun run check:package",
+    "test": "bun run typecheck && bun test && bun run check:package",
     "check:package": "bun run build && node scripts/check-package.mjs",
     "regenerate:abis": "bun scripts/generate-abis.ts",
     "check:abis": "bun scripts/generate-abis.ts --check",
@@ -56,6 +56,7 @@
     "viem": "^2.23.5"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/node": "^18.7.16",
     "@typescript-eslint/eslint-plugin": "^8.38.0",
     "@typescript-eslint/parser": "^8.38.0",

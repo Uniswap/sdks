@@ -93,7 +93,7 @@ describe('entry point selectors (verified against the live mainnet router)', () 
     test(`${name} → ${selector}`, () => {
       const item = MARGIN_ROUTER_ABI.find((entry) => entry.type === 'function' && entry.name === name)
       expect(item).toBeDefined()
-      expect(toFunctionSelector(item as never)).toBe(selector)
+      expect<string>(toFunctionSelector(item as never)).toBe(selector)
     })
   }
 })
@@ -142,7 +142,7 @@ describe('encodeIncreasePosition', () => {
   })
 
   test('rejects a native-ETH market currency', () => {
-    expect(() => encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: ZERO, debt: USDC } })).toThrow(
+    expect(() => encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(
       MarginSdkError
     )
   })
@@ -353,7 +353,7 @@ describe('account-direct withdrawCollateral (owner escape hatch)', () => {
   })
 
   test('rejects a native-ETH market (collateral must be an ERC-20)', () => {
-    expect(() => encodeAccountWithdrawCollateral({ ...params, market: { collateral: ZERO, debt: USDC } })).toThrow(
+    expect(() => encodeAccountWithdrawCollateral({ ...params, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(
       MarginSdkError
     )
   })
@@ -425,7 +425,7 @@ describe('address validation', () => {
 
   test('rejects a malformed market token address', () => {
     expect(() =>
-      encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: 'not-an-address' as never, debt: USDC } })
+      encodeIncreasePosition({ ...BASE_INCREASE, market: { collateral: 'not-an-address' as never, debt: USDC, data: '0x' } })
     ).toThrow(MarginSdkError)
   })
 

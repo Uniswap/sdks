@@ -69,7 +69,7 @@ describe('addresses', () => {
       expect(addresses.marginAccountImplementation).toBe(mainnet.marginAccountImplementation)
       expect(addresses.permit2).toBe(mainnet.permit2)
       for (const [venue, adapters] of Object.entries(addresses.lendingAdapters)) {
-        expect(adapters).toEqual(mainnet.lendingAdapters[venue as keyof typeof mainnet.lendingAdapters])
+        expect<unknown>(adapters).toEqual(mainnet.lendingAdapters[venue as keyof typeof mainnet.lendingAdapters])
       }
     }
   })
