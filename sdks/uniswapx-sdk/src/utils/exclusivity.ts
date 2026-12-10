@@ -22,8 +22,10 @@ export interface ExclusivityParams {
   exclusivityOverrideBps: BigNumber;
   currentPosition: number;
   /**
-   * The filler that would submit the fill. Left undefined, the order is
-   * resolved for an arbitrary filler, which is the conservative reading: no
+   * The address that calls the reactor (`msg.sender` to the reactor), usually
+   * the filler's executor contract rather than its EOA, since the reactor
+   * compares `exclusiveFiller` against `msg.sender`. Left undefined, the order
+   * is resolved for an arbitrary filler, which is the conservative reading: no
    * caller can claim another filler's exclusive rights.
    */
   filler?: string;

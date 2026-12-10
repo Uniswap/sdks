@@ -369,6 +369,41 @@ describe("V3DutchOrder", () => {
             );
         });
 
+        // The reactor computes block.basefee - startingBaseFee for every order,
+        // so a delta past int256 max reverts even when no adjustment applies.
+        it("throws on a base fee delta past int256 max even without an adjustment", () => {
+            const INT256_MAX = ethers.constants.MaxInt256;
+            const order = new CosignedV3DutchOrder(
+                getFullOrderInfo({
+                    startingBaseFee: INT256_MAX.add(2),
+                }),
+                CHAIN_ID
+            );
+            expect(() =>
+                order.resolve({
+                    currentBlock: BLOCK_NUMBER,
+                    blockBaseFee: BigNumber.from(1),
+                })
+            ).to.throw("SafeCast: int256 overflow");
+            // the delta sits exactly at int256 max, which the reactor accepts
+            expect(() =>
+                order.resolve({
+                    currentBlock: BLOCK_NUMBER,
+                    blockBaseFee: BigNumber.from(2),
+                })
+            ).not.to.throw();
+        });
+
+        it("still resolves an unadjusted order without a base fee", () => {
+            const order = new CosignedV3DutchOrder(
+                getFullOrderInfo({
+                    startingBaseFee: ethers.constants.MaxInt256.add(2),
+                }),
+                CHAIN_ID
+            );
+            expect(() => order.resolve({ currentBlock: BLOCK_NUMBER })).not.to.throw();
+        });
+
         // The reactor scales outputs by exclusivityOverrideBps for any filler
         // without exclusive rights, so a filler that resolved the order without
         // the override would pay more than it was shown.
