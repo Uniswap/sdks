@@ -1,6 +1,6 @@
 {
   "name": "@uniswap/sdk-core",
-  "version": "7.19.4",
+  "version": "7.22.0",
   "description": "⚒️ An SDK for building applications on top of Uniswap V3",
   "repository": "https://github.com/Uniswap/sdks.git",
   "keywords": [
@@ -20,7 +20,10 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.spec.ts"
   ],
   "engines": {
     "node": ">=18"

@@ -38,6 +38,7 @@ export enum ChainId {
   ARC = 5042,
   ROBINHOOD = 4663,
   INK = 57073,
+  ELYSIUM = 99901,
 }
 
 /**
@@ -56,7 +57,7 @@ export const AVERAGE_BLOCK_TIMES_SECONDS: { [chainId: number]: number } = {
   [ChainId.CELO]: 1,
   [ChainId.BNB]: 0.45, // post-Maxwell hardfork
   [ChainId.AVALANCHE]: 1,
-  [ChainId.BASE]: 2,
+  [ChainId.BASE]: 0.2, // post-Denim hardfork
   [ChainId.ZORA]: 2,
   [ChainId.BLAST]: 2,
   [ChainId.WORLDCHAIN]: 2,
@@ -69,6 +70,14 @@ export const AVERAGE_BLOCK_TIMES_SECONDS: { [chainId: number]: number } = {
   [ChainId.ARC]: 0.5,
   [ChainId.ROBINHOOD]: 0.1,
   [ChainId.INK]: 1,
+  [ChainId.ELYSIUM]: 0.1, // 100ms canonical blocks per Kinetiq's docs
+  // Testnets
+  [ChainId.SEPOLIA]: 12,
+  [ChainId.OPTIMISM_SEPOLIA]: 2,
+  [ChainId.ARBITRUM_SEPOLIA]: 0.25,
+  [ChainId.BASE_SEPOLIA]: 0.2,
+  [ChainId.ZORA_SEPOLIA]: 2,
+  [ChainId.UNICHAIN_SEPOLIA]: 1,
 }
 
 /**
@@ -131,6 +140,7 @@ export const SUPPORTED_CHAINS = [
   ChainId.ARC,
   ChainId.ROBINHOOD,
   ChainId.INK,
+  ChainId.ELYSIUM,
 ] as const
 export type SupportedChainsType = (typeof SUPPORTED_CHAINS)[number]
 

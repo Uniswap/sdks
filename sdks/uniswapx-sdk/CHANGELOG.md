@@ -1,5 +1,55 @@
 # @uniswap/uniswapx-sdk
 
+## 3.2.0
+
+### Minor Changes
+
+- 50c76c0: UniswapX quoters: map Permit2's `InvalidContractSignature()` (`0xb0669cbc`, an ERC-1271 signer rejected the signature) and `InvalidSignatureLength()` (`0x4be6321b`) reverts to `OrderValidation.InvalidSignature` instead of `UnknownError`. `UniswapXOrderQuote` gains an optional `validationErrorData` field carrying the raw revert data whenever the quote call reverted, matching `V4OrderQuote`. `validate()` / `validateBatch()` are unchanged.
+
+## 3.1.9
+
+### Patch Changes
+
+- Updated dependencies [54d79dd]
+  - @uniswap/sdk-core@7.22.0
+
+## 3.1.8
+
+### Patch Changes
+
+- Updated dependencies [74c9d3d]
+  - @uniswap/sdk-core@7.21.0
+
+## 3.1.7
+
+### Patch Changes
+
+- Updated dependencies [baa5fad]
+  - @uniswap/sdk-core@7.20.1
+
+## 3.1.6
+
+### Patch Changes
+
+- Updated dependencies [0d47773]
+  - @uniswap/sdk-core@7.20.0
+
+## 3.1.5
+
+### Patch Changes
+
+- b5c4f36: Publish TypeScript sources and declaration maps so shipped sourcemaps resolve and go-to-definition opens the real source.
+- Updated dependencies [b5c4f36]
+  - @uniswap/sdk-core@7.19.6
+  - @uniswap/permit2-sdk@1.4.1
+
+## 3.1.4
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/sdk-core@7.19.5
+
 ## 3.1.3
 
 ### Patch Changes

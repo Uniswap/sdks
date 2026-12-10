@@ -103,8 +103,12 @@ import {
   deriveConvexAuctionSteps,
 } from '@uniswap/liquidity-launcher-sdk'
 
+// `chainId` follows the chain's block-time schedule, including cadence changes such as Base Denim
+// (2s -> 200ms blocks), and throws for a chain with no known block time. Pass either `chainId` or
+// a fixed `blockTimeSeconds`, not both. For block -> time on past blocks use `blocksToSeconds`,
+// not `getBlockTimeSeconds` (that returns the cadence in effect now).
 const { startBlock, endBlock, claimBlock, migrationBlock } = deriveBlocks({
-  startTimeUnix, endTimeUnix, currentBlock, nowUnix, blockTimeSeconds: 1,
+  startTimeUnix, endTimeUnix, currentBlock, nowUnix, chainId,
 })
 const { floorPriceX96, tickSpacing } = deriveAuctionPricing(floorPriceToX96('0.0001', 18, 18))
 const steps = deriveConvexAuctionSteps(startBlock, endBlock)
@@ -166,8 +170,9 @@ const { predictedAddress, deployData } = buildLockRecipient({
 ## Supported chains
 
 `getLauncherAddresses(chainId)` returns the deployed stack, or `undefined` if the launcher isn't on
-that chain. Currently: Ethereum (1), Unichain (130), Base (8453), Arbitrum One (42161), Sepolia
-(11155111), Base Sepolia (84532).
+that chain. Currently: Ethereum (1), Unichain (130), Base (8453), Arbitrum One (42161), Avalanche
+(43114), XLayer (196), Robinhood (4663), Arc (5042), Ink (57073), Sepolia (11155111), Base Sepolia
+(84532).
 
 ## Error handling
 

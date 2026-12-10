@@ -1,6 +1,6 @@
 {
   "name": "@uniswap/v2-sdk",
-  "version": "4.21.5",
+  "version": "4.21.11",
   "description": "🛠 An SDK for building applications on top of Uniswap V2",
   "repository": "https://github.com/Uniswap/sdks.git",
   "keywords": [
@@ -20,7 +20,10 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.spec.ts"
   ],
   "engines": {
     "node": ">=18"

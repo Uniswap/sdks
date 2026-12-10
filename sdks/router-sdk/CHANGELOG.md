@@ -1,5 +1,66 @@
 # @uniswap/router-sdk
 
+## 2.11.12
+
+### Patch Changes
+
+- Updated dependencies [54d79dd]
+  - @uniswap/sdk-core@7.22.0
+  - @uniswap/v2-sdk@4.21.11
+  - @uniswap/v3-sdk@3.31.11
+  - @uniswap/v4-sdk@2.4.7
+
+## 2.11.11
+
+### Patch Changes
+
+- Updated dependencies [74c9d3d]
+  - @uniswap/sdk-core@7.21.0
+  - @uniswap/v2-sdk@4.21.10
+  - @uniswap/v3-sdk@3.31.10
+  - @uniswap/v4-sdk@2.4.6
+
+## 2.11.10
+
+### Patch Changes
+
+- Updated dependencies [baa5fad]
+  - @uniswap/sdk-core@7.20.1
+  - @uniswap/v2-sdk@4.21.9
+  - @uniswap/v3-sdk@3.31.9
+  - @uniswap/v4-sdk@2.4.5
+
+## 2.11.9
+
+### Patch Changes
+
+- Updated dependencies [0d47773]
+  - @uniswap/sdk-core@7.20.0
+  - @uniswap/v2-sdk@4.21.8
+  - @uniswap/v3-sdk@3.31.8
+  - @uniswap/v4-sdk@2.4.4
+
+## 2.11.8
+
+### Patch Changes
+
+- b5c4f36: Publish TypeScript sources and declaration maps so shipped sourcemaps resolve and go-to-definition opens the real source.
+- Updated dependencies [b5c4f36]
+  - @uniswap/sdk-core@7.19.6
+  - @uniswap/v2-sdk@4.21.7
+  - @uniswap/v3-sdk@3.31.7
+  - @uniswap/v4-sdk@2.4.3
+
+## 2.11.7
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/sdk-core@7.19.5
+  - @uniswap/v2-sdk@4.21.6
+  - @uniswap/v3-sdk@3.31.6
+  - @uniswap/v4-sdk@2.4.2
+
 ## 2.11.6
 
 ### Patch Changes

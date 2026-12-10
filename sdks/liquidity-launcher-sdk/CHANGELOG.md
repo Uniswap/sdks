@@ -1,5 +1,87 @@
 # @uniswap/liquidity-launcher-sdk
 
+## 2.2.0
+
+### Minor Changes
+
+- 3393e15: Add Ink (57073) to the supported launch chains: `SupportedChainId.INK`, its `LAUNCHER_ADDRESSES` entry (v3.3.0 LBPStrategy `0x0cB98d78be96D5119E49664a9F24fDA22f83E000`, the shared CCA factory, the uERC20 factory) and a 1s block time. Ink has no Instant Launch stack and no super-uERC20 factory.
+
+## 2.1.3
+
+### Patch Changes
+
+- Updated dependencies [54d79dd]
+  - @uniswap/sdk-core@7.22.0
+  - @uniswap/v3-sdk@3.31.11
+  - @uniswap/v4-sdk@2.4.7
+
+## 2.1.2
+
+### Patch Changes
+
+- Updated dependencies [74c9d3d]
+  - @uniswap/sdk-core@7.21.0
+  - @uniswap/v3-sdk@3.31.10
+  - @uniswap/v4-sdk@2.4.6
+
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [baa5fad]
+  - @uniswap/sdk-core@7.20.1
+  - @uniswap/v3-sdk@3.31.9
+  - @uniswap/v4-sdk@2.4.5
+
+## 2.1.0
+
+### Minor Changes
+
+- c773d2a: Follow Base's Denim upgrade (2s → 200ms blocks) in time ↔ block conversions. Adds a per-chain block-time schedule (`BLOCK_TIME_SCHEDULE_BY_CHAIN`) with Base and Base Sepolia activation anchors, `timeToBlockOnChain`, `blocksBetweenTimestamps`, `blocksToSeconds`, and a `chainId` option on `deriveBlocks` that converts windows crossing the activation correctly. `deriveBlocks` throws if given both `chainId` and `blockTimeSeconds`, and the `chainId` conversions throw `INVALID_TIME` for a chain with no known block time instead of assuming 12s (`hasKnownBlockTime` checks this up front). `getBlockTimeSeconds` takes an optional timestamp (default: now) and returns the cadence in effect then. `isQuickLaunch`, `isPermanentTimelock` and `getQuickLaunchDurationBlocks` follow the schedule.
+
+## 2.0.3
+
+### Patch Changes
+
+- Updated dependencies [0d47773]
+  - @uniswap/sdk-core@7.20.0
+  - @uniswap/v3-sdk@3.31.8
+  - @uniswap/v4-sdk@2.4.4
+
+## 2.0.2
+
+### Patch Changes
+
+- b5c4f36: Publish TypeScript sources and declaration maps so shipped sourcemaps resolve and go-to-definition opens the real source.
+- Updated dependencies [b5c4f36]
+  - @uniswap/sdk-core@7.19.6
+  - @uniswap/v3-sdk@3.31.7
+  - @uniswap/v4-sdk@2.4.3
+
+## 2.0.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/sdk-core@7.19.5
+  - @uniswap/v3-sdk@3.31.6
+  - @uniswap/v4-sdk@2.4.2
+
+## 2.0.0
+
+### Major Changes
+
+- d9032a6: `isPermanentTimelock` now always judges permanence from the real time horizon past the auction end. The chain-agnostic raw-block form is removed, along with the `PERMANENT_UNLOCK_BLOCK_THRESHOLD` export it used.
+
+  **Breaking:**
+
+  - `PERMANENT_UNLOCK_BLOCK_THRESHOLD` is deleted.
+  - `PermanentTimelockParams` no longer accepts `{unlockBlock}` alone — the block form requires `chainId` and `endBlock`. The timestamp form and the structural (`'burn'` / `'creatorFees'`) short-circuit are unchanged.
+
+  **Why:** the threshold could not express "1000 years" on every chain — it was ~76,000 years at 12 s/block and only ~634 at 0.1 s — so which locks it caught depended on the chain it happened to be applied to. It also could not see a genuinely permanent lock on a slow chain at all: a 1000-year horizon is ~2.6e9 blocks at 12 s, three orders of magnitude under the 2e11 bound. The horizon is derivable wherever the auction is in hand, so the approximation had no remaining reason to exist: the only production caller (data-api's quick-launch classifier) already passed `chainId`/`endBlock`, and the serving path that motivated the raw form has both available at its call site.
+
+  **One behavior change in the field.** A lock whose stored unlock block was converted at a block time the chain no longer runs at now re-derives to its true horizon. Chain 4663 has exactly one such row — auction `4663_0xC5EdF1…` (2026-07-08), horizon `PERMANENT_TIMELOCK_REQUEST_SECONDS / 12` = 262,800,000,000 blocks, i.e. the 100,000-year Permanent preset converted at 12 s/block a day before that chain's 0.1 s cadence was registered. At the real cadence it is 833 years, so it is now finite. That matches what the classifier already stored for it (`is_quick_launch = false`); previously the raw-block form made the serving path disagree with the classifier on the same lock. Verified against all 2,642 production `auction_liquidity_locks` rows: this is the only row where the two rules differ.
+
 ## 1.16.4
 
 ### Patch Changes

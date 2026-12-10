@@ -1,11 +1,12 @@
 import { type Address } from 'viem'
 
-import { getBlockTimeSeconds } from './config/blocks'
+import { blocksBetweenTimestamps, blocksToSeconds, hasKnownBlockTime } from './config/blocks'
 import { resolveNewPoolTickSpacing } from './config/fees'
 import type { PriceRangeKind } from './config/positions'
 import { fdvUsdToPricePerToken } from './config/price'
 import {
   DEFAULT_AUCTION_STEPS,
+  DEFAULT_BLOCK_TIME_SECONDS,
   DEFAULT_CONVEXITY_ALPHA,
   DEFAULT_FINAL_BLOCK_PCT,
   NEW_TOKEN_DECIMALS,
@@ -152,14 +153,9 @@ export const QUICK_LAUNCH_LOCK_MODE: QuickLaunchLockMode = 'buybackBurn'
 // ---------------------------------------------------------------------------
 // Permanence: the ONE definition of a "permanent" lock
 // ---------------------------------------------------------------------------
-// "Permanent" used to be defined independently in three places — the create
-// flow's requested horizon, the data-api classifier's threshold
-// (`PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS`), and this SDK's bare
-// `permanentTimelock: true` declaration —
-// plus a fourth, chain-agnostic raw-block sentinel serving `lockedForever`
-// (data-api's `PERMANENT_UNLOCK_BLOCK_THRESHOLD`). They now all live here,
-// next to {@link QUICK_LAUNCH_LOCK_MODE}, and every consumer imports them:
-// changing one in isolation is no longer possible.
+// "Permanent" used to be defined independently across the create flow, the
+// data-api classifier and this SDK. It is one horizon now, judged past the
+// auction end, and every consumer imports it.
 
 /**
  * Minimum lock horizon past the auction end, in real seconds, for a timelock to count as
@@ -184,20 +180,6 @@ export const PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS = 1000 * 365 * 86_400
  * never be classified finite, on any plausible block-time table.
  */
 export const PERMANENT_TIMELOCK_REQUEST_SECONDS = 365n * 100_000n * 86_400n
-
-/**
- * Chain-AGNOSTIC approximation: a raw unlock block at or past this threshold counts as permanent
- * without consulting the chain's block time (previously data-api's serving-side
- * `PERMANENT_UNLOCK_BLOCK_THRESHOLD`, gating the `lockedForever` proto field).
- *
- * Use the chain-aware forms of {@link isPermanentTimelock} whenever the chain id and auction end
- * are available — a single block count cannot express "1000 years" on every chain (on a 0.1s
- * chain this threshold is only ~600 years). This form exists for call sites that only have the
- * stored unlock block, and it still catches every real permanent lock: the create flow's ~100k-year
- * request converts to far more than 2e11 blocks on any chain, and legacy max-uint sentinel unlock
- * blocks trivially exceed it.
- */
-export const PERMANENT_UNLOCK_BLOCK_THRESHOLD = 200_000_000_000n
 
 /**
  * Buyback-&-burn searcher threshold: a searcher burns ~0.05% of supply to claim the accrued ETH
@@ -323,9 +305,26 @@ export const QUICK_LAUNCH_PRESET: QuickLaunchPreset = {
   },
 }
 
-/** The {@link QUICK_LAUNCH_DURATION_SECONDS} window as a block count on `chainId` (uses the chain's block time). */
-export function getQuickLaunchDurationBlocks(chainId: number): bigint {
-  return BigInt(Math.round(QUICK_LAUNCH_DURATION_SECONDS / getBlockTimeSeconds(chainId)))
+/**
+ * The {@link QUICK_LAUNCH_DURATION_SECONDS} window as a block count on `chainId`, for a window
+ * opening at `startUnix` (default: now) — the chain's block-time schedule can change mid-window.
+ */
+export function getQuickLaunchDurationBlocks(
+  chainId: number,
+  startUnix: bigint = BigInt(Math.floor(Date.now() / 1000))
+): bigint {
+  return blocksBetweenTimestamps(chainId, startUnix, startUnix + BigInt(QUICK_LAUNCH_DURATION_SECONDS))
+}
+
+/**
+ * Block span → seconds for the read-side classifiers. Unlike {@link blocksToSeconds} (which throws
+ * for an unknown chain), this keeps the classifiers' pre-schedule behavior of reading an unknown
+ * chain at {@link DEFAULT_BLOCK_TIME_SECONDS}, so a predicate over indexed data never throws.
+ */
+function classifierBlocksToSeconds(chainId: number, fromBlock: bigint, toBlock: bigint): number {
+  return hasKnownBlockTime(chainId)
+    ? blocksToSeconds(chainId, fromBlock, toBlock)
+    : Number(toBlock - fromBlock) * DEFAULT_BLOCK_TIME_SECONDS
 }
 
 // ---------------------------------------------------------------------------
@@ -361,15 +360,12 @@ export function getQuickLaunchGraduationPricePerToken(nativeUsdPrice: number): s
  *
  * 1. **Block form** (`{chainId, endBlock, unlockBlock}`) — the canonical, chain-aware check used by
  *    classifiers over indexed data: the block horizon past the auction end, converted to real
- *    seconds via the chain block time, must reach
+ *    seconds via the chain's block-time schedule, must reach
  *    {@link PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS}. Legacy max-uint sentinel unlock blocks pass
  *    naturally (their horizon is astronomically large).
  * 2. **Timestamp form** (`{endTimeSeconds, unlockTimeSeconds}`) — the same horizon rule over real
  *    seconds, for the create flow, which reasons in unix time *before* the liquidity service
  *    converts its request to a block number.
- * 3. **Raw-block sentinel form** (`{unlockBlock}` alone) — the chain-agnostic
- *    {@link PERMANENT_UNLOCK_BLOCK_THRESHOLD} approximation, for serving-side call sites that have
- *    only the stored unlock block. Prefer the chain-aware forms when possible.
  *
  * `lockMode` may accompany any form: `'burn'` and `'creatorFees'` are *structurally* permanent
  * (see {@link STRUCTURALLY_PERMANENT_LOCK_MODES}; such rows carry `unlock_block = 0`), so they
@@ -381,7 +377,6 @@ export type PermanentTimelockParams = {
 } & (
   | { chainId: number; endBlock: bigint; unlockBlock: bigint }
   | { endTimeSeconds: bigint | number; unlockTimeSeconds: bigint | number }
-  | { chainId?: undefined; endBlock?: undefined; unlockBlock: bigint }
 )
 
 /**
@@ -401,13 +396,9 @@ export function isPermanentTimelock(params: PermanentTimelockParams): boolean {
   if ('endTimeSeconds' in params) {
     return Number(params.unlockTimeSeconds) - Number(params.endTimeSeconds) >= PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS
   }
-  // Block form: chain-aware horizon via the chain block time.
-  if (params.chainId !== undefined && params.endBlock !== undefined) {
-    const horizonSeconds = Number(params.unlockBlock - params.endBlock) * getBlockTimeSeconds(params.chainId)
-    return horizonSeconds >= PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS
-  }
-  // Sentinel form: chain-agnostic raw-block approximation.
-  return params.unlockBlock >= PERMANENT_UNLOCK_BLOCK_THRESHOLD
+  // Block form: chain-aware horizon via the chain's block-time schedule.
+  const horizonSeconds = classifierBlocksToSeconds(params.chainId, params.endBlock, params.unlockBlock)
+  return horizonSeconds >= PERMANENT_TIMELOCK_MIN_HORIZON_SECONDS
 }
 
 // ---------------------------------------------------------------------------
@@ -560,8 +551,7 @@ export function isQuickLaunch(params: QuickLaunchMatchParams, options: QuickLaun
   if (params.endBlock <= params.startBlock) {
     return false
   }
-  const blockDelta = params.endBlock - params.startBlock
-  const durationSeconds = Number(blockDelta) * getBlockTimeSeconds(params.chainId)
+  const durationSeconds = classifierBlocksToSeconds(params.chainId, params.startBlock, params.endBlock)
   const durationMatches = allowedDurationsSeconds.some(
     (target) => Math.abs(durationSeconds - target) <= target * durationToleranceRatio
   )
@@ -606,7 +596,11 @@ export function isQuickLaunch(params: QuickLaunchMatchParams, options: QuickLaun
   // within tolerance of SOME allowed preset value. USD-denominated on purpose: the matcher never
   // sees a native amount, so the gate is chain-agnostic (a legit $5k launch passes on any chain; a
   // raw-native threshold would wrongly demote every non-ETH chain).
-  if (params.graduationFdvUsd !== undefined && params.graduationFdvUsd !== null && Number.isFinite(params.graduationFdvUsd)) {
+  if (
+    params.graduationFdvUsd !== undefined &&
+    params.graduationFdvUsd !== null &&
+    Number.isFinite(params.graduationFdvUsd)
+  ) {
     const fdv = params.graduationFdvUsd
     const graduationMatches = allowedGraduationFdvUsd.some(
       (allowed) => Math.abs(fdv - allowed) <= allowed * graduationFdvToleranceRatio

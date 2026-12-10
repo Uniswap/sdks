@@ -1,5 +1,90 @@
 # @uniswap/universal-router-sdk
 
+## 5.17.0
+
+### Minor Changes
+
+- 1291425: Add an opt-in `omitRedundantSettlementSweep` field to `encodeSwaps` for direct-transfer plans with a redundant settlement sweep.
+- 54d79dd: Add Elysium (chain 99901), whose gas token is HYPE: the chain ID, WHYPE as the wrapped native, the V2, V3 and V4 core addresses, and Universal Router 2.1.2 and 2.2.0.
+
+### Patch Changes
+
+- Updated dependencies [54d79dd]
+  - @uniswap/sdk-core@7.22.0
+  - @uniswap/router-sdk@2.11.12
+  - @uniswap/v2-sdk@4.21.11
+  - @uniswap/v3-sdk@3.31.11
+  - @uniswap/v4-sdk@2.4.7
+
+## 5.16.2
+
+### Patch Changes
+
+- Updated dependencies [74c9d3d]
+  - @uniswap/sdk-core@7.21.0
+  - @uniswap/router-sdk@2.11.11
+  - @uniswap/v2-sdk@4.21.10
+  - @uniswap/v3-sdk@3.31.10
+  - @uniswap/v4-sdk@2.4.6
+
+## 5.16.1
+
+### Patch Changes
+
+- Updated dependencies [baa5fad]
+  - @uniswap/sdk-core@7.20.1
+  - @uniswap/router-sdk@2.11.10
+  - @uniswap/v2-sdk@4.21.9
+  - @uniswap/v3-sdk@3.31.9
+  - @uniswap/v4-sdk@2.4.5
+
+## 5.16.0
+
+### Minor Changes
+
+- d99df9a: Add `SwapOptions.settleBeforeSwapHooks`. A v4 exact-input route through a listed hook is encoded as `SETTLE(amountIn)` then a swap on the open delta, so hooks that `take` the input inside `beforeSwap` (for example ERC-4626 wrapper hooks) find it in the PoolManager. Routes through other hooks keep the existing encoding byte for byte. An exact-output route through a listed hook throws `SETTLE_BEFORE_SWAP_HOOK_EXACT_INPUT_ONLY`.
+
+## 5.15.3
+
+### Patch Changes
+
+- Updated dependencies [0d47773]
+  - @uniswap/sdk-core@7.20.0
+  - @uniswap/router-sdk@2.11.9
+  - @uniswap/v2-sdk@4.21.8
+  - @uniswap/v3-sdk@3.31.8
+  - @uniswap/v4-sdk@2.4.4
+
+## 5.15.2
+
+### Patch Changes
+
+- b5c4f36: Publish TypeScript sources and declaration maps so shipped sourcemaps resolve and go-to-definition opens the real source.
+- Updated dependencies [b5c4f36]
+  - @uniswap/sdk-core@7.19.6
+  - @uniswap/v2-sdk@4.21.7
+  - @uniswap/v3-sdk@3.31.7
+  - @uniswap/v4-sdk@2.4.3
+  - @uniswap/router-sdk@2.11.8
+  - @uniswap/permit2-sdk@1.4.1
+
+## 5.15.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/sdk-core@7.19.5
+  - @uniswap/router-sdk@2.11.7
+  - @uniswap/v2-sdk@4.21.6
+  - @uniswap/v3-sdk@3.31.6
+  - @uniswap/v4-sdk@2.4.2
+
+## 5.15.0
+
+### Minor Changes
+
+- fc8129c: `SwapRouter.migrateV3ToV4CallParameters` now takes an optional `urVersion` on `MigrateV3ToV4Options`. When `v3RemoveLiquidityOptions.permit` is set, its `spender` must be the Universal Router registered for that version; the check used to be hardcoded to the chain's 2.0 router, so on chains that register only a newer router (Robinhood, Arc) `UNIVERSAL_ROUTER_ADDRESS(V2_0, chainId)` threw before the spender was even compared and a permit-based migration could not be built at all. `urVersion` defaults to `V2_0`, so existing callers are unchanged. The spender comparison is also case-insensitive now, so a checksummed spender is accepted. A `urVersion` below 2.0 is rejected with `UR_VERSION_TOO_OLD`, since the position-manager commands a migrate emits do not exist on the 1.2 router.
+
 ## 5.14.0
 
 ### Minor Changes
