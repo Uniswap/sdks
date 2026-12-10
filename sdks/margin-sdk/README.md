@@ -346,7 +346,7 @@ unavailable: `accountSupplyCollateralCall`, `accountRepayCall` (pass `FULL_CLOSE
 full repay that leaves no interest dust), `accountBorrowCall`, and `accountSweepCall` (pass the zero
 address as the currency to sweep native ETH). All of them supply from or deliver to the account
 itself, so they never pull from the owner's wallet, and `borrow` bypasses any health
-assertion — use `increasePositionCall` instead unless the router is unavailable.
+assertion, so use `increasePositionCall` instead unless the router is unavailable.
 
 ## Going short & venue selection
 
@@ -410,7 +410,7 @@ const selection = selectMarket(
       venue: 'MORPHO',
       adapter: addresses.lendingAdapters.morphoBlue![0],
       market,
-      eligible: true, // passed the allowlist gates
+      eligible: true, // passed your own eligibility gates (venue, oracle, adapter vetting)
       riskRank: 2, // tiebreak inside the cost band: lower is safer
       liquidationLtv: parseUnits('0.86', 18), // adapter.maxLtvWad
       borrowLtvCap: parseUnits('0.86', 18), // Morpho borrows up to LLTV; Aave/Comet cap lower
@@ -555,7 +555,7 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   v4-periphery at the pin. viem encodes tuples positionally, so this closes the
   silent-wrong-calldata risk of a contract field reorder. When the contracts move, re-pin with
   `bun scripts/generate-abis.ts --update-pin` against the new checkout.
-- **`bun run test:fork`** — the end-to-end suite ([`test/e2e/`](./test/e2e)) against an anvil mainnet fork (see below).
+- **`bun run test:fork`**: the end-to-end suite ([`test/e2e/`](./test/e2e)) against an anvil mainnet fork (see below).
   Not part of `test`: it needs foundry. The flows route through the live temporary Universal Router
   2.3.0 (`0x000000006783f81d94E13BbC0A0b530d97E02913`) when the fork has it; set
   `MARGIN_DEMO_UNIVERSAL_ROUTER` to another compatible deployment, or to `deploy` to deploy the

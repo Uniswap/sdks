@@ -1,6 +1,6 @@
 name: "Margin SDK Fork Tests"
 
-# END-TO-END GATE — runs the margin-sdk end-to-end suite (test/e2e/run-all.ts) against an anvil fork of
+# END-TO-END GATE: runs the margin-sdk end-to-end suite (test/e2e/run-all.ts) against an anvil fork of
 # mainnet, exercising the SDK against the LIVE deployed margin stack.
 #
 # The e2e flows route their swaps through a Universal Router with already-unlocked V4_SWAP

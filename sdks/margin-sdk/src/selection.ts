@@ -47,7 +47,7 @@ export interface MarketCandidate {
   /** The `ILendingAdapter` to pass to the router. */
   adapter: Address
   market: Market
-  /** Whether the market passes the allowlist gates. Ineligible markets are priced but never feasible. */
+  /** Whether the market passes the caller's own eligibility gates. Ineligible markets are priced but never feasible. */
   eligible: boolean
   /** Tiebreak order inside the cost band: lower is safer (e.g. Aave 0, Spark 1, Morpho 2). */
   riskRank: number
