@@ -3,7 +3,7 @@
     "compilerOptions": {
       "rootDir": ".",
       "baseUrl": ".",
-      "target": "es6",
+      "target": "es2018",
       "module": "esnext",
       "importHelpers": true,
       "declaration": true,
