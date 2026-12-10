@@ -2,8 +2,8 @@
  * GENERATED FILE — DO NOT EDIT.
  *
  * Forge-generated ABI bindings for the margin trading periphery.
- * Pinned to v4-periphery commit 0554d4bae9df94a99d9e203e5858a3c8d96114b8
- * (https://github.com/Uniswap/v4-periphery/commit/0554d4bae9df94a99d9e203e5858a3c8d96114b8)
+ * Pinned to v4-periphery commit 953681799c88a70661f40cb7368897c4b9fc5b53
+ * (https://github.com/Uniswap/v4-periphery/commit/953681799c88a70661f40cb7368897c4b9fc5b53)
  *
  * Regenerate with `bun run regenerate:abis`; CI verifies the bindings against a fresh build of
  * the pinned commit via `bun run check:abis`. LENDING_ADAPTER_ABI is the venue-agnostic surface:
@@ -16,7 +16,7 @@ import { type Abi } from 'viem'
 /** The v4-periphery source this file was generated from. */
 export const V4_PERIPHERY_PIN = {
   repository: 'Uniswap/v4-periphery',
-  commit: '0554d4bae9df94a99d9e203e5858a3c8d96114b8',
+  commit: '953681799c88a70661f40cb7368897c4b9fc5b53',
 } as const
 
 /** src/MarginRouter.sol:MarginRouter */
