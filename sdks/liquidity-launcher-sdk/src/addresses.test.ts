@@ -29,7 +29,7 @@ import { SupportedChainId } from './chains'
 describe('getLauncherAddresses', () => {
   it('returns the Unichain LBPStrategy singleton', () => {
     const addresses = getLauncherAddresses(SupportedChainId.UNICHAIN)
-    expect(addresses?.lbpStrategy).toBe(getAddress('0x48F55E7E8ac229aA4e2f3F2d44aa9284D86da000'))
+    expect(addresses?.lbpStrategy).toBe(getAddress('0x00Ee04E41E574459860A54deAbC941D6f6132000'))
   })
 
   it('keeps the live shared LiquidityLauncher CREATE2 address on every chain except Robinhood, Arc and Ink', () => {
@@ -94,29 +94,32 @@ describe('getLauncherAddresses', () => {
     }
   })
 
-  it('returns the per-chain v3.3.0 LBPStrategy singleton on every supported chain', () => {
-    // Independent literals from the v3.3.0 deployment README. v3.3.0 rotates every chain, so pin
-    // all of them — a chain silently left on its v3.2.0 strategy is the failure mode here.
-    const V330_LBP_STRATEGIES: Record<number, string> = {
-      [SupportedChainId.MAINNET]: '0x2EEF0e2a9a652d755AccAD95a24541A98B5CA000',
-      [SupportedChainId.UNICHAIN]: '0x48F55E7E8ac229aA4e2f3F2d44aa9284D86da000',
-      [SupportedChainId.BASE]: '0xf10124B01E9fa88b0a2eF3fA95a53B3310446000',
-      [SupportedChainId.ARBITRUM_ONE]: '0xc80f3f4497CD9ae41bf8cB5C8809620182B6E000',
-      [SupportedChainId.AVALANCHE]: '0x7575c9488AB7913e7749B9F5e02789355699E000',
-      [SupportedChainId.XLAYER]: '0xde758D7B3202b7f4f842E8313Fc04Bf19c6Be000',
-      [SupportedChainId.ROBINHOOD]: '0xbf1aB81f7d534b2CC0Da76fcf4d541322bB0e000',
-      [SupportedChainId.ARC]: '0x542BCDA1015485ef0B1cD11B835DC58DF5102000',
-      [SupportedChainId.INK]: '0x0cB98d78be96D5119E49664a9F24fDA22f83E000',
-      [SupportedChainId.SEPOLIA]: '0x95434E898Af471945Cab33D5064d2aC1A6Ba2000',
+  it('returns the per-chain v4.0.0 LBPStrategy singleton on every supported chain except Base Sepolia', () => {
+    // Independent literals from the v4.0.0 deployment README. Base Sepolia is not deployed on
+    // v4.0.0 yet, so it stays on its v3.3.0 strategy.
+    const CURRENT_LBP_STRATEGIES: Record<number, string> = {
+      [SupportedChainId.MAINNET]: '0x00EEF584dB27dF0Ca0eC54EFDb4Ea360B5cb2000',
+      [SupportedChainId.UNICHAIN]: '0x00Ee04E41E574459860A54deAbC941D6f6132000',
+      [SupportedChainId.BASE]: '0x00EE27A599fBbD62488e069b78fdA73D20552000',
+      [SupportedChainId.ARBITRUM_ONE]: '0x00ee19928b21D56d854D020Dc8F0488d36122000',
+      [SupportedChainId.AVALANCHE]: '0x00EE6fdAc682C2f3df26246edeCB01C3c1512000',
+      [SupportedChainId.XLAYER]: '0x00EeaAF6D03b0ac6377E781B821783625B6c2000',
+      [SupportedChainId.ROBINHOOD]: '0x00ee0d8e3b2CEFa27be7300A87A10Fb74D0f2000',
+      [SupportedChainId.ARC]: '0x00EEd267827EF731dBB89c84eCa2e6E46ad02000',
+      [SupportedChainId.INK]: '0x00EEC4aFA97A8fb1b2c463f918920fE0fA832000',
+      [SupportedChainId.SEPOLIA]: '0x00EE3d754a40f19024127a6A64b66905aF6F2000',
       [SupportedChainId.BASE_SEPOLIA]: '0x73ad52384798AdADfBe19fCfD28ff09D2CC82000',
     }
     const chainIds = Object.values(SupportedChainId).filter((v): v is number => typeof v === 'number')
-    expect(Object.keys(V330_LBP_STRATEGIES).map(Number).sort()).toEqual([...chainIds].sort())
+    expect(Object.keys(CURRENT_LBP_STRATEGIES).map(Number).sort()).toEqual([...chainIds].sort())
     for (const chainId of chainIds) {
-      expect(getLauncherAddresses(chainId)?.lbpStrategy).toBe(getAddress(V330_LBP_STRATEGIES[chainId]!))
+      const lbpStrategy = getLauncherAddresses(chainId)?.lbpStrategy
+      expect(lbpStrategy).toBe(getAddress(CURRENT_LBP_STRATEGIES[chainId]!))
+      // Only BEFORE_INITIALIZE_FLAG (1 << 13) is set in the low 14 hook-permission bits.
+      expect(BigInt(lbpStrategy!) & 0x3fffn).toBe(0x2000n)
     }
     // The strategy must be a valid v4 hook address, mined per chain — so never shared.
-    expect(new Set(Object.values(V330_LBP_STRATEGIES)).size).toBe(chainIds.length)
+    expect(new Set(Object.values(CURRENT_LBP_STRATEGIES)).size).toBe(chainIds.length)
   })
 })
 
@@ -355,7 +358,7 @@ describe('Arc (5042) deployment', () => {
 
   it('carries the Arc launcher stack', () => {
     const addresses = getLauncherAddresses(SupportedChainId.ARC)!
-    expect(addresses.lbpStrategy).toBe(getAddress('0x542BCDA1015485ef0B1cD11B835DC58DF5102000'))
+    expect(addresses.lbpStrategy).toBe(getAddress('0x00EEd267827EF731dBB89c84eCa2e6E46ad02000'))
     // Arc keeps the shared TokenSplitter, unlike Robinhood's full-redeploy one.
     expect(addresses.tokenSplitter).toBe(getAddress('0x8B7DCeb5639DB986FCf86606C74e6300C40FE3cd'))
     expect(addresses.positionManager).toBe(getAddress('0x6049c9a0e26405C0985f9E3685C87d0aE917f82B'))
