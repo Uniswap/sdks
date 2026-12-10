@@ -35,8 +35,10 @@ const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
 
 /**
  * The suite's contracts, at the same address on every supported chain. The `DeployMargin.s.sol`
- * deployment of 2026-12-01 (v4-periphery `sherlock-fixes` aebaabcf, the OpenZeppelin diff audit
- * fixes; deploy config commit 5004ea7e) goes
+ * deployment of 2026-12-01 (the OpenZeppelin diff audit fixes) was built from sources identical to
+ * v4-periphery `margin-trading` f06ee682. The ABI pin (`V4_PERIPHERY_PIN`, 95368179) differs from
+ * it only by formatting: both compile to the same MarginRouter runtime bytecode, initcode and ABI,
+ * and that runtime matches the live mainnet router with immutables masked. The deployment goes
  * through CreateX's CREATE3 path with salts permissioned to the deployer, so an address depends on
  * neither the chain nor the per-chain constructor arguments. Verified onchain after the deploy:
  * code at every address, runtime byte-identical to the build (immutables masked), and the router's
