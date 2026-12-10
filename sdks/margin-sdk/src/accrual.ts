@@ -169,6 +169,8 @@ export function sizeFullClose(p: {
   debtDecimals: number
   /** Swap-slippage headroom in bps applied to the quoted collateral cost. */
   slippageBps: number
+  /** Raises the slippage ceiling (default 1_000 bps, at most 10_000). */
+  maxSlippageBps?: number
 }): { debtToBuy: bigint; maxCollateralIn: bigint; accrualBuffer: bigint } {
   if (p.debtAmount <= 0n) {
     throw new MarginSdkError('INVALID_AMOUNT', 'debtAmount must be positive (a zero-debt close is swap-free)')
@@ -183,10 +185,14 @@ export function sizeFullClose(p: {
     debtAmount: debtToBuy,
     priceCollateralPerDebtToken: p.priceCollateralPerDebtToken,
     debtDecimals: p.debtDecimals,
+    rounding: 'up',
   })
   return {
     debtToBuy,
-    maxCollateralIn: toUint128(withSlippageUp(quoted, p.slippageBps), 'maxCollateralIn'),
+    maxCollateralIn: toUint128(
+      withSlippageUp(quoted, p.slippageBps, { maxSlippageBps: p.maxSlippageBps }),
+      'maxCollateralIn'
+    ),
     accrualBuffer: debtToBuy - p.debtAmount,
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { parseUnits } from 'viem'
 
+import { sizeFullClose } from './accrual.js'
 import { MAX_UINT128, MAX_UINT256, WAD } from './constants.js'
 import { MarginSdkError } from './errors.js'
 import {
@@ -166,8 +167,10 @@ describe('sizeIncreaseForLeverageCap', () => {
   test('buys less than the quote sizing so the worst fill lands on the target', () => {
     const sized = sizeIncreaseForLeverageCap(example)
     expect(sized.collateralToBuy).toBe(980392156862745098n) // 1 / 1.02 ETH
-    expect(sized.maxDebtIn).toBe(1980392156n) // 1980.39 USDC
-    expect(sized.maxLtvAfter).toBe(impliedLtv(example.leverageX18))
+    expect(sized.maxDebtIn).toBe(1980392158n) // 1980.39 USDC; the quote and the headroom each round up
+    // impliedLtv, nudged up by the cap's rounding at the debt token's decimals
+    expect(sized.maxLtvAfter).toBeGreaterThanOrEqual(impliedLtv(example.leverageX18))
+    expect(sized.maxLtvAfter - impliedLtv(example.leverageX18)).toBeLessThan(10n ** 10n)
     expect(sized.totalCollateral).toBe(example.equity + sized.collateralToBuy)
     expect(sized.leverageAtQuoteX18).toBe(1980392156862745098n) // 1.98x at a perfect fill
     expect(sized.collateralToBuy).toBeLessThan(sizeIncrease(example).collateralToBuy)
@@ -227,7 +230,7 @@ describe('sizeIncreaseForLeverageCap', () => {
       slippageBps: 100,
     })
     expect(sized.collateralToBuy).toBe(2941176470n) // 3000 / 1.02 USDC
-    expect(sized.maxDebtIn).toBe(990196078233332342n) // about 0.99 WETH
+    expect(sized.maxDebtIn).toBe(990196078233332344n) // about 0.99 WETH; the quote and the headroom each round up
   })
 
   test('rejects 1x (nothing to buy), zero equity and bad slippage', () => {
@@ -265,5 +268,224 @@ describe('estimateLtv', () => {
         collateralDecimals: 18,
       })
     ).toBe(5n * 10n ** 17n)
+  })
+})
+
+describe('swap caps round up (a fill at exactly the quote must fit)', () => {
+  test("reviewer's example: 0 bps cap covers the exact cost", () => {
+    const equity = 333333333333333333n
+    const price = 3000500001n
+    const { collateralToBuy, maxDebtIn } = sizeIncrease({
+      equity,
+      leverageX18: 2n * WAD,
+      priceDebtPerCollateralToken: price,
+      collateralDecimals: 18,
+      slippageBps: 0,
+    })
+    // exact cost is about 1000166667.0003: the floor (1000166666) sat 1 wei short
+    expect(maxDebtIn * 10n ** 18n).toBeGreaterThanOrEqual(collateralToBuy * price)
+    expect(maxDebtIn).toBe(1000166667n)
+  })
+
+  test('quotes floor by default and ceil on request', () => {
+    const p = { collateralAmount: 1n, priceDebtPerCollateralToken: 1n, collateralDecimals: 1 }
+    expect(quoteDebtForCollateral(p)).toBe(0n)
+    expect(quoteDebtForCollateral({ ...p, rounding: 'up' })).toBe(1n)
+    const q = { debtAmount: 1n, priceCollateralPerDebtToken: 1n, debtDecimals: 1 }
+    expect(quoteCollateralForDebt(q)).toBe(0n)
+    expect(quoteCollateralForDebt({ ...q, rounding: 'up' })).toBe(1n)
+  })
+
+  test('withSlippageUp rounds up; exact multiples stay exact', () => {
+    expect(withSlippageUp(1n, 1)).toBe(2n)
+    expect(withSlippageUp(10_000n, 50)).toBe(10_050n)
+  })
+
+  test('sizeDecrease and sizeFullClose cover the exact cost at 0 bps', () => {
+    const price = 333333333333333n // WETH-wei per whole USDC, not a divisor of 1e6
+    const debt = 1_000_001n
+    const { maxCollateralIn } = sizeDecrease({
+      debtToRepay: debt,
+      priceCollateralPerDebtToken: price,
+      debtDecimals: 6,
+      slippageBps: 0,
+    })
+    expect(maxCollateralIn * 10n ** 6n).toBeGreaterThanOrEqual(debt * price)
+    const close = sizeFullClose({
+      debtAmount: debt,
+      ratePerSecondWad: 0n,
+      horizonBlocks: 0n,
+      extraBufferBps: 0,
+      priceCollateralPerDebtToken: price,
+      debtDecimals: 6,
+      slippageBps: 0,
+    })
+    expect(close.maxCollateralIn * 10n ** 6n).toBeGreaterThanOrEqual(close.debtToBuy * price)
+  })
+})
+
+describe('slippage ceiling', () => {
+  const sizing = {
+    equity: 10n ** 18n,
+    leverageX18: 2n * WAD,
+    priceDebtPerCollateralToken: parseUnits('3000', 6),
+    collateralDecimals: 18,
+  }
+  const code = (fn: () => unknown): string | undefined => {
+    try {
+      fn()
+    } catch (error) {
+      return (error as MarginSdkError).code
+    }
+    return undefined
+  }
+
+  test('rejects more than 1_000 bps by default across every cap helper', () => {
+    expect(code(() => withSlippageUp(1n, 1_001))).toBe('INVALID_SLIPPAGE')
+    expect(code(() => sizeIncrease({ ...sizing, slippageBps: 20_000 }))).toBe('INVALID_SLIPPAGE')
+    expect(code(() => sizeIncreaseForLeverageCap({ ...sizing, slippageBps: 1_001 }))).toBe('INVALID_SLIPPAGE')
+    expect(
+      code(() =>
+        sizeDecrease({ debtToRepay: 1n, priceCollateralPerDebtToken: 1n, debtDecimals: 0, slippageBps: 1_001 })
+      )
+    ).toBe('INVALID_SLIPPAGE')
+    expect(
+      code(() =>
+        sizeFullClose({
+          debtAmount: 1n,
+          ratePerSecondWad: 0n,
+          horizonBlocks: 0n,
+          priceCollateralPerDebtToken: 1n,
+          debtDecimals: 0,
+          slippageBps: 1_001,
+        })
+      )
+    ).toBe('INVALID_SLIPPAGE')
+    expect(() => withSlippageUp(1n, 1_000)).not.toThrow()
+  })
+
+  test('maxSlippageBps raises the ceiling, never past 10_000', () => {
+    expect(withSlippageUp(100n, 2_000, { maxSlippageBps: 2_000 })).toBe(120n)
+    expect(() => sizeIncrease({ ...sizing, slippageBps: 2_000, maxSlippageBps: 2_000 })).not.toThrow()
+    expect(code(() => withSlippageUp(1n, 10_001, { maxSlippageBps: 10_001 }))).toBe('INVALID_SLIPPAGE')
+    expect(code(() => withSlippageUp(1n, 10_001, { maxSlippageBps: 10_000 }))).toBe('INVALID_SLIPPAGE')
+    expect(code(() => withSlippageUp(1n, 5, { maxSlippageBps: 1.5 }))).toBe('INVALID_SLIPPAGE')
+  })
+})
+
+describe('invalid inputs raise MarginSdkError, not RangeError', () => {
+  const base = {
+    equity: 10n ** 18n,
+    leverageX18: 2n * WAD,
+    priceDebtPerCollateralToken: parseUnits('3000', 6),
+    collateralDecimals: 18,
+    slippageBps: 50,
+  }
+  test.each([1.5, -1, 256, Number.NaN])('collateralDecimals %p', (collateralDecimals) => {
+    expect(() => sizeIncrease({ ...base, collateralDecimals })).toThrow(MarginSdkError)
+    expect(() => sizeIncreaseForLeverageCap({ ...base, collateralDecimals })).toThrow(MarginSdkError)
+    expect(() =>
+      quoteDebtForCollateral({ collateralAmount: 1n, priceDebtPerCollateralToken: 1n, collateralDecimals })
+    ).toThrow(MarginSdkError)
+    expect(() =>
+      estimateLtv({ collateralAmount: 1n, debtAmount: 1n, priceDebtPerCollateralToken: 1n, collateralDecimals })
+    ).toThrow(MarginSdkError)
+  })
+  test.each([1.5, -1, 256])('debtDecimals %p', (debtDecimals) => {
+    expect(() =>
+      sizeDecrease({ debtToRepay: 1n, priceCollateralPerDebtToken: 1n, debtDecimals, slippageBps: 0 })
+    ).toThrow(MarginSdkError)
+  })
+  test('negative amounts and prices', () => {
+    expect(() => withSlippageUp(-1n, 0)).toThrow(MarginSdkError)
+    expect(() =>
+      quoteDebtForCollateral({ collateralAmount: 1n, priceDebtPerCollateralToken: -1n, collateralDecimals: 18 })
+    ).toThrow(MarginSdkError)
+  })
+})
+
+describe('sizeIncrease maxLtvAfter', () => {
+  const p = {
+    equity: 10n ** 18n,
+    leverageX18: 2n * WAD,
+    priceDebtPerCollateralToken: parseUnits('3000', 6),
+    collateralDecimals: 18,
+    slippageBps: 50,
+  }
+
+  test('bounds the worst in-budget fill, padded by the oracle tolerance', () => {
+    const sized = sizeIncrease(p)
+    const worst = estimateLtv({
+      collateralAmount: p.equity + sized.collateralToBuy,
+      debtAmount: sized.maxDebtIn,
+      priceDebtPerCollateralToken: p.priceDebtPerCollateralToken,
+      collateralDecimals: 18,
+    })
+    expect(sized.maxLtvAfter).toBeGreaterThan(worst)
+    // 2x at 50 bps: worst fill about 50.25%, plus 1% relative is about 50.75%
+    expect(sized.maxLtvAfter).toBeGreaterThan(parseUnits('0.5074', 18))
+    expect(sized.maxLtvAfter).toBeLessThan(parseUnits('0.5076', 18))
+    // the fill at the quote sits below the bound
+    expect(impliedLtv(p.leverageX18)).toBeLessThan(sized.maxLtvAfter)
+  })
+
+  test('oracleToleranceBps 0 bounds exactly the worst fill', () => {
+    const sized = sizeIncrease({ ...p, oracleToleranceBps: 0 })
+    const worst = estimateLtv({
+      collateralAmount: p.equity + sized.collateralToBuy,
+      debtAmount: sized.maxDebtIn,
+      priceDebtPerCollateralToken: p.priceDebtPerCollateralToken,
+      collateralDecimals: 18,
+    })
+    expect(sized.maxLtvAfter).toBeGreaterThanOrEqual(worst)
+    expect(sized.maxLtvAfter - worst).toBeLessThanOrEqual(1n)
+  })
+
+  test('rejects a sizing whose worst fill leaves no equity', () => {
+    expect(() =>
+      sizeIncrease({ ...p, leverageX18: 100n * WAD, slippageBps: 1_000, oracleToleranceBps: 10_000 })
+    ).toThrow(MarginSdkError)
+  })
+})
+
+describe('increase sizing against an existing position', () => {
+  const p = {
+    equity: 10n ** 18n,
+    leverageX18: 2n * WAD,
+    priceDebtPerCollateralToken: parseUnits('3000', 6),
+    collateralDecimals: 18,
+    slippageBps: 50,
+  }
+  // 1 WETH backing 1_800 USDC: an account already at 60% LTV
+  const existing = { collateralAmount: 10n ** 18n, debtAmount: parseUnits('1800', 6) }
+  const combinedLtv = (debtIn: bigint, collateralToBuy: bigint) =>
+    estimateLtv({
+      collateralAmount: existing.collateralAmount + p.equity + collateralToBuy,
+      debtAmount: existing.debtAmount + debtIn,
+      priceDebtPerCollateralToken: p.priceDebtPerCollateralToken,
+      collateralDecimals: 18,
+    })
+
+  test('a fresh-position bound would reject a top-up of a riskier account even at the quote', () => {
+    const fresh = sizeIncrease(p)
+    const atQuote = combinedLtv(parseUnits('3000', 6), fresh.collateralToBuy)
+    expect(fresh.maxLtvAfter).toBeLessThan(atQuote)
+  })
+
+  test('sizeIncrease bounds the combined worst fill when given the existing position', () => {
+    const sized = sizeIncrease({ ...p, existing })
+    expect(sized.maxLtvAfter).toBeGreaterThan(combinedLtv(sized.maxDebtIn, sized.collateralToBuy))
+    expect(sized.maxLtvAfter).toBeLessThan(WAD)
+  })
+
+  test('sizeIncreaseForLeverageCap bounds the combined worst fill exactly', () => {
+    const sized = sizeIncreaseForLeverageCap({ ...p, existing })
+    const worst = combinedLtv(sized.maxDebtIn, sized.collateralToBuy)
+    expect(sized.maxLtvAfter).toBeGreaterThanOrEqual(worst)
+    expect(sized.maxLtvAfter - worst).toBeLessThan(10n ** 10n)
+  })
+
+  test('rejects a negative existing position', () => {
+    expect(() => sizeIncrease({ ...p, existing: { collateralAmount: -1n, debtAmount: 0n } })).toThrow(MarginSdkError)
   })
 })

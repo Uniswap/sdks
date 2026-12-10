@@ -145,6 +145,16 @@ would exceed it reverts. Pass `maxLtvAfter` through `increasePositionCall` so th
 enforced onchain. The router checks it at the venue oracle while the swap fills at the pool, so pad
 the bound by the expected oracle/pool basis if an in-budget fill must never be rejected.
 
+**Topping up**: the router checks `maxLtvAfter` against the account's whole position, not the new
+tranche. When adding to an open position, pass the live read as `existing` (both sizers accept it)
+so the bound covers the combined position; otherwise a top-up of an account already above the
+tranche's LTV reverts `PositionUnhealthy`:
+
+```ts
+const position = await getPosition(publicClient, { adapter, account: marginAccount, market })
+const sized = sizeIncrease({ ...sizing, existing: position })
+```
+
 ```ts
 const { collateralToBuy, maxDebtIn, maxLtvAfter } = sizeIncreaseForLeverageCap({
   equity,
