@@ -23,6 +23,7 @@ import {
   type DecreaseParams,
   type IncreaseParams,
   type Market,
+  type PoolKey,
   accountBorrowCall,
   accountManagerCall,
   accountOfCall,
@@ -32,6 +33,8 @@ import {
   accountSweepCall,
   accountWithdrawCollateralCall,
   addCollateralCall,
+  buildDecreasePosition,
+  buildIncreasePosition,
   closePositionCall,
   currentLtvCall,
   decreasePositionCall,
@@ -60,6 +63,8 @@ declare const withdraw: AccountWithdrawCollateralParams
 declare const marketAmount: AccountMarketAmountParams
 declare const borrow: AccountBorrowParams
 declare const sweep: AccountSweepParams
+declare const poolKey: PoolKey
+declare const universalRouter: Address
 
 /** Simulates, then writes the simulated request, as an app would. */
 async function simulateThenWrite(): Promise<void> {
@@ -116,6 +121,20 @@ async function simulateThenWrite(): Promise<void> {
   await walletClient.writeContract(sweepSim.request)
 }
 
+/** The one-call builders return the same typed descriptors. */
+async function builders(): Promise<void> {
+  const increaseSim = await publicClient.simulateContract({
+    ...buildIncreasePosition({ chainId: 1, owner, poolKey, params: increase }),
+    account,
+  })
+  await walletClient.writeContract(increaseSim.request)
+  const decreaseSim = await publicClient.simulateContract({
+    ...buildDecreasePosition({ chainId: 1, owner, poolKey, params: { ...decrease, universalRouter } }),
+    account,
+  })
+  await walletClient.writeContract(decreaseSim.request)
+}
+
 /** Writes a descriptor directly, without simulating first. */
 async function writeDirectly(): Promise<void> {
   await walletClient.writeContract(increasePositionCall({ marginRouter: router, params: increase }))
@@ -158,4 +177,4 @@ function negatives(): void {
   void [withValue, wrongName, wrongArgs]
 }
 
-export const checks = [simulateThenWrite, writeDirectly, reads, negatives]
+export const checks = [simulateThenWrite, builders, writeDirectly, reads, negatives]

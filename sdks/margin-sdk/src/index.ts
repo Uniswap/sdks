@@ -35,6 +35,7 @@ export * from './encode.js'
 export * from './actions.js'
 export * from './planner.js'
 export * from './route.js'
+export * from './flows.js'
 
 // Reads (descriptors + viem helpers)
 export * from './reads.js'
