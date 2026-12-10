@@ -491,8 +491,8 @@ false)`, or an `OPEN_DELTA` settle of a single `OPEN_DELTA` deposit. Constructor
 
 Resolved via `getMarginAddresses(chainId)`. The suite is deployed on Ethereum mainnet (1), Base
 (8453), Arbitrum One (42161) and Robinhood Chain (4663) at the **same addresses on every chain**
-(the 2026-12-01 CreateX CREATE3 deployment of the OpenZeppelin diff audit fixes, built from
-sources identical to v4-periphery `margin-trading` `f06ee682`):
+(the 2026-12-01 CreateX CREATE3 deployment of the OpenZeppelin diff audit fixes, built from the
+sources merged to v4-periphery `main` as `b7cab4b2`, Uniswap/v4-periphery#563):
 
 | Contract                     | Address                                      | Deployed on                 |
 | ---------------------------- | -------------------------------------------- | --------------------------- |
@@ -525,10 +525,11 @@ unaudited 2.3.0 build (universal-router `f9b7af8`) for testing sits at
 `0x000000006783f81d94E13BbC0A0b530d97E02913` on all four chains.
 
 The SDK's ABIs, selectors, and account derivation are test-anchored against this live deployment
-(see `src/*.test.ts`). The ABI bindings are pinned to `margin-trading` `95368179`, which differs
-from `f06ee682` only by formatting: both compile to the same MarginRouter runtime bytecode,
-initcode and ABI, and that runtime matches the live mainnet router with immutables masked, so
-`check:abis` against the pin also checks the deployed build. The 2026-10-22 mainnet suite (router
+(see `src/*.test.ts`). The ABI bindings are pinned to v4-periphery `main` `b7cab4b2`. The
+deployed build (`f06ee682` in #563's history) differs from it only in the formatting of one
+function signature: both compile to the same MarginRouter runtime bytecode, initcode and ABI, and
+that runtime matches the live mainnet router with immutables masked, so `check:abis` against the
+pin also checks the deployed build. The 2026-10-22 mainnet suite (router
 `0x0000000000890d0ee01040c8855A0423e37c757B`) and the 2026-11-19 suite (router
 `0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084`) stay live for the positions opened there; this SDK
 version targets the new suite.
@@ -595,6 +596,6 @@ simulate before writing.
 ## Reference
 
 Full protocol and integration documentation lives in v4-periphery
-[`docs/margin-trading.md`](https://github.com/Uniswap/v4-periphery/blob/margin-trading/docs/margin-trading.md),
+[`docs/margin-trading.md`](https://github.com/Uniswap/v4-periphery/blob/main/docs/margin-trading.md),
 including the security model, the `execute` opcode reference, and venue-specific notes
 (Aave v4 hub-and-spoke, reserve ids, premium-inclusive debt, Compound v3 single-base Comets).
