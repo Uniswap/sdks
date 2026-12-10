@@ -228,11 +228,15 @@ import {
 // inclusion horizon, and keep swap slippage as a separate cap. Over-bought debt is returned to
 // the caller after the unlock, so a tight buffer means less swapped and less returned.
 // Caveat: the measurement window must not contain a mutation of the position (see the docstring).
-const { ratePerSecondWad } = await measureBorrowRatePerSecond(publicClient, { adapter, account, market })
+// Block times differ about 60x between mainnet and the L2s, so both calls take the chain: the
+// default window is ~13 minutes of blocks (64 on mainnet, thousands on an L2, which needs an RPC
+// that serves historical state), and the horizon converts to seconds at the chain's block time.
+const { ratePerSecondWad } = await measureBorrowRatePerSecond(publicClient, { adapter, account, market, chainId })
 const { debtToBuy, maxCollateralIn } = sizeFullClose({
   debtAmount: position.debtAmount,
   ratePerSecondWad,
-  horizonBlocks: 10n, // expected blocks until inclusion (12s mainnet blocks)
+  horizonBlocks: 10n, // expected blocks until inclusion
+  blockTime: { chainId }, // or { msPerBlock } for a chain not in BLOCK_TIME_MS
   priceCollateralPerDebtToken: parseUnits('0.000333333333333333', 18), // WETH per USDC quote
   debtDecimals: 6,
   slippageBps: 100,

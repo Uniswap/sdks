@@ -248,7 +248,7 @@ export async function run(ctx: Ctx): Promise<void> {
   const projected = projectDebt({
     debtAmount: closingPosition.debtAmount,
     ratePerSecondWad: rate.ratePerSecondWad,
-    seconds: blocksToSeconds(10n), // generous inclusion horizon
+    seconds: blocksToSeconds(10n, { chainId: 1 }), // generous inclusion horizon on the mainnet fork
   })
   const debtToBuy = withSlippageUp(projected, 1) // 1 bp for rate drift and wei-scale rounding
   assert(

@@ -20,6 +20,7 @@ export type MarginErrorCode =
   | 'INVALID_RECIPIENT'
   | 'INVALID_PLAN'
   | 'DISCOVERY_FAILED'
+  | 'RPC_READ_FAILED'
   | 'INVALID_INPUT'
 
 /**

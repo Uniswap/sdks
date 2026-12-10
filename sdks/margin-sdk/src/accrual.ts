@@ -1,9 +1,10 @@
 import { type Address, type PublicClient } from 'viem'
 
 import { LENDING_ADAPTER_ABI } from './abis.js'
+import { getBlockTimeMs } from './chains.js'
 import { WAD } from './constants.js'
 import { MarginSdkError } from './errors.js'
-import { quoteCollateralForDebt, toUint128, withSlippageUp } from './math.js'
+import { MAX_SLIPPAGE_BPS, quoteCollateralForDebt, toUint128, withSlippageUp } from './math.js'
 import { type Market } from './types.js'
 
 /**
@@ -23,13 +24,32 @@ import { type Market } from './types.js'
  * 3. {@link sizeFullClose} composes both with the swap-slippage cap, mirroring `sizeDecrease`.
  */
 
-/** Converts a block-count horizon into seconds. Mainnet default: 12 seconds per block. */
-export function blocksToSeconds(blocks: bigint, secondsPerBlock = 12n): bigint {
-  if (blocks < 0n || secondsPerBlock <= 0n) {
-    throw new MarginSdkError('INVALID_INPUT', 'blocks must be non-negative and secondsPerBlock positive')
-  }
-  return blocks * secondsPerBlock
+/**
+ * A chain's block time: a supported chain id (resolved through `BLOCK_TIME_MS`) or an explicit
+ * milliseconds-per-block. There is no default: a mainnet 12-second assumption misstates L2
+ * horizons by about 50x.
+ */
+export type BlockTime = { chainId: number } | { msPerBlock: bigint }
+
+function resolveMsPerBlock(blockTime: BlockTime): bigint {
+  const ms = 'msPerBlock' in blockTime ? blockTime.msPerBlock : getBlockTimeMs(blockTime.chainId)
+  if (ms <= 0n) throw new MarginSdkError('INVALID_INPUT', `msPerBlock must be positive, got ${ms}`)
+  return ms
 }
+
+/** Converts a block-count horizon into seconds at the chain's block time, rounded up. */
+export function blocksToSeconds(blocks: bigint, blockTime: BlockTime): bigint {
+  if (blocks < 0n) throw new MarginSdkError('INVALID_INPUT', `blocks must be non-negative, got ${blocks}`)
+  const ms = resolveMsPerBlock(blockTime)
+  return (blocks * ms + 999n) / 1000n
+}
+
+/**
+ * The wall-clock window {@link measureBorrowRatePerSecond} samples by default: 768 seconds, about
+ * 64 mainnet blocks. Sized by time rather than blocks so the measured growth has the same
+ * resolution on every chain.
+ */
+export const DEFAULT_RATE_LOOKBACK_SECONDS = 768n
 
 /**
  * The interest a position accrues on `debtAmount` at `ratePerSecondWad` over `seconds`, rounded
@@ -87,15 +107,21 @@ export interface BorrowRateSample {
  * The lookback window MUST NOT contain a mutation of this position. A repay inside the window
  * makes the debt shrink and this throws; a borrow inside the window silently inflates the
  * measured rate (a conservative failure for buffer sizing, but a wrong rate). After mutating a
- * position, measure with a `lookbackBlocks` small enough to start after the mutation. The default
- * (64 blocks, about 13 minutes on mainnet) stays inside the state window that non-archive nodes
- * serve.
+ * position, measure with a `lookbackBlocks` small enough to start after the mutation.
+ *
+ * Without `lookbackBlocks` the window is {@link DEFAULT_RATE_LOOKBACK_SECONDS} at the block time
+ * of `chainId` (or the client's chain): 64 blocks on mainnet, which non-archive nodes serve, but
+ * thousands of blocks on an L2, which needs an RPC that serves historical state (hosted providers
+ * generally do); a node that refuses the historical read throws `RPC_READ_FAILED`. Throws when the
+ * debt did not grow across the window, since a measured zero would size the close buffer to
+ * nothing. A market that genuinely accrues nothing (a zero-rate IRM) has no rate to measure: pass
+ * `ratePerSecondWad: 0n` to {@link sizeFullClose} directly.
  */
 export async function measureBorrowRatePerSecond(
   client: PublicClient,
-  p: { adapter: Address; account: Address; market: Market; lookbackBlocks?: bigint }
+  p: { adapter: Address; account: Address; market: Market; lookbackBlocks?: bigint; chainId?: number }
 ): Promise<BorrowRateSample> {
-  const lookback = p.lookbackBlocks ?? 64n
+  const lookback = p.lookbackBlocks ?? defaultLookbackBlocks(p.chainId ?? client.chain?.id)
   if (lookback <= 0n) {
     throw new MarginSdkError('INVALID_INPUT', 'lookbackBlocks must be positive')
   }
@@ -104,7 +130,6 @@ export async function measureBorrowRatePerSecond(
   if (fromBlockNumber < 0n) {
     throw new MarginSdkError('INVALID_INPUT', `lookbackBlocks ${lookback} reaches below block 0`)
   }
-  const fromBlock = await client.getBlock({ blockNumber: fromBlockNumber })
   const positionAt = (blockNumber: bigint) =>
     client.readContract({
       address: p.adapter,
@@ -113,7 +138,20 @@ export async function measureBorrowRatePerSecond(
       args: [p.account, p.market],
       blockNumber,
     }) as Promise<readonly [bigint, bigint]>
-  const [[, debtBefore], [, debtAfter]] = await Promise.all([positionAt(fromBlockNumber), positionAt(toBlock.number)])
+  let fromBlock: Awaited<ReturnType<PublicClient['getBlock']>>
+  let debtBefore: bigint
+  let debtAfter: bigint
+  try {
+    fromBlock = await client.getBlock({ blockNumber: fromBlockNumber })
+    ;[[, debtBefore], [, debtAfter]] = await Promise.all([positionAt(fromBlockNumber), positionAt(toBlock.number)])
+  } catch (error) {
+    const detail = (error as { shortMessage?: string }).shortMessage ?? (error as Error).message
+    throw new MarginSdkError(
+      'RPC_READ_FAILED',
+      `could not read the position ${lookback} blocks back (block ${fromBlockNumber}): ${detail}. ` +
+        'The RPC may not serve historical state: use one that does, or pass a smaller lookbackBlocks'
+    )
+  }
 
   const elapsedSeconds = toBlock.timestamp - fromBlock.timestamp
   if (elapsedSeconds <= 0n) {
@@ -132,14 +170,35 @@ export async function measureBorrowRatePerSecond(
     )
   }
 
+  if (debtAfter === debtBefore) {
+    throw new MarginSdkError(
+      'INVALID_INPUT',
+      `debt did not grow across the ${elapsedSeconds}s window, so the rate is unmeasurable at this resolution; ` +
+        'lengthen lookbackBlocks, or for a zero-rate market pass ratePerSecondWad 0n to sizeFullClose'
+    )
+  }
+
+  // ceil: an understated rate undersizes the close buffer, an overstated one only over-buys dust
+  const denominator = debtBefore * elapsedSeconds
   return {
-    ratePerSecondWad: ((debtAfter - debtBefore) * WAD) / (debtBefore * elapsedSeconds),
+    ratePerSecondWad: ((debtAfter - debtBefore) * WAD + denominator - 1n) / denominator,
     elapsedSeconds,
     debtBefore,
     debtAfter,
     fromBlock: fromBlockNumber,
     toBlock: toBlock.number,
   }
+}
+
+function defaultLookbackBlocks(chainId: number | undefined): bigint {
+  if (chainId === undefined) {
+    throw new MarginSdkError(
+      'INVALID_INPUT',
+      'pass lookbackBlocks or chainId (the client has no chain): the default window depends on the block time'
+    )
+  }
+  const ms = getBlockTimeMs(chainId)
+  return (DEFAULT_RATE_LOOKBACK_SECONDS * 1000n + ms - 1n) / ms
 }
 
 /**
@@ -156,8 +215,8 @@ export function sizeFullClose(p: {
   ratePerSecondWad: bigint
   /** The expected blocks until inclusion. */
   horizonBlocks: bigint
-  /** Seconds per block; mainnet default 12. */
-  secondsPerBlock?: bigint
+  /** The chain's block time, converting `horizonBlocks` to seconds. Required: L2 blocks are sub-second. */
+  blockTime: BlockTime
   /**
    * Safety margin in bps on top of the projection (default 1), covering rate drift between the
    * measurement and inclusion and venue rounding at wei scale.
@@ -178,9 +237,13 @@ export function sizeFullClose(p: {
   const projected = projectDebt({
     debtAmount: p.debtAmount,
     ratePerSecondWad: p.ratePerSecondWad,
-    seconds: blocksToSeconds(p.horizonBlocks, p.secondsPerBlock ?? 12n),
+    seconds: blocksToSeconds(p.horizonBlocks, p.blockTime),
   })
-  const debtToBuy = toUint128(withSlippageUp(projected, p.extraBufferBps ?? 1), 'debtToBuy')
+  // a buffer, not slippage: allowed up to 100% without raising the slippage ceiling
+  const debtToBuy = toUint128(
+    withSlippageUp(projected, p.extraBufferBps ?? 1, { maxSlippageBps: MAX_SLIPPAGE_BPS }),
+    'debtToBuy'
+  )
   const quoted = quoteCollateralForDebt({
     debtAmount: debtToBuy,
     priceCollateralPerDebtToken: p.priceCollateralPerDebtToken,
