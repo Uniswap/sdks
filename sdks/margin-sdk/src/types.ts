@@ -52,7 +52,7 @@ export interface PoolKey {
 
 /** Parameters for `increasePosition` (open a position or add leverage to one). */
 export interface IncreaseParams {
-  /** The allowlisted lending adapter that selects the venue (Morpho Blue, Aave v3, Aave v4, Compound v3). */
+  /** The lending adapter that selects the venue (Morpho Blue, Aave v3, Aave v4, Compound v3, SparkLend). */
   adapter: Address
   /** The (collateral, debt) pair. This sets direction: long the collateral, short the debt. */
   market: Market
@@ -100,7 +100,7 @@ export interface IncreaseParams {
 
 /** Parameters for `decreasePosition` (partial delever, or full close via {@link FULL_CLOSE}). */
 export interface DecreaseParams {
-  /** The lending adapter. Close/decrease never require the adapter to be allowlisted. */
+  /** The lending adapter the position was opened with. */
   adapter: Address
   /** The (collateral, debt) pair. */
   market: Market
@@ -145,7 +145,7 @@ export interface DecreaseParams {
 
 /** Parameters for `addCollateral` (supply collateral without changing debt; no swap). */
 export interface AddCollateralParams {
-  /** The allowlisted lending adapter. */
+  /** The lending adapter. */
   adapter: Address
   /** The (collateral, debt) pair. */
   market: Market

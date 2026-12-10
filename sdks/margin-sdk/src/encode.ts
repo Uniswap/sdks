@@ -243,8 +243,7 @@ function normalizeDecrease(params: DecreaseParams): DecreaseArgs {
 
 /**
  * Encodes `decreasePosition` calldata: partial delever (repay `debtToRepay` by selling
- * collateral), or full close when `debtToRepay` is {@link FULL_CLOSE}. Close and decrease never
- * require an allowlisted adapter, so a position is always exitable.
+ * collateral), or full close when `debtToRepay` is {@link FULL_CLOSE}.
  */
 export function encodeDecreasePosition(params: DecreaseParams): Hex {
   return encodeFunctionData({
@@ -350,7 +349,7 @@ export function addCollateralCall(p: {
  * (`IMarginAccount.withdrawCollateral`).
  */
 export interface AccountWithdrawCollateralParams {
-  /** The lending adapter that encodes the withdrawal call. Not allowlist-gated. */
+  /** The lending adapter that encodes the withdrawal call. */
   adapter: Address
   /** The (collateral, debt) pair identifying the lending market. */
   market: Market
@@ -508,8 +507,7 @@ export interface AccountBorrowParams extends AccountMarketAmountParams {
 
 /**
  * Encodes `IMarginAccount.borrow` calldata — the owner escape hatch. ⚠️ Borrowing is
- * exposure-increasing and this path bypasses both the adapter allowlist and any health assertion,
- * so the venue's own borrow limit is the only backstop. Prefer `increasePositionCall`.
+ * exposure-increasing and this path bypasses any health assertion, so the venue's own borrow limit is the only backstop. Prefer `increasePositionCall`.
  */
 export function encodeAccountBorrow(params: AccountBorrowParams): Hex {
   validateAccountRecipient(params.to, 'borrow')

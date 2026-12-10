@@ -26,15 +26,15 @@ export enum V4RouterAction {
 
 /** Margin actions (v4-periphery `MarginActions`), occupying the distinct `0x30` opcode range. */
 export enum MarginAction {
-  /** Supply collateral from the active account. Allowlist-gated (exposure-increasing). */
+  /** Supply collateral from the active account. */
   ACCOUNT_SUPPLY_COLLATERAL = 0x30,
-  /** Withdraw collateral from the active account's lending position. Never allowlist-gated. */
+  /** Withdraw collateral from the active account's lending position. */
   ACCOUNT_WITHDRAW_COLLATERAL = 0x31,
-  /** Borrow debt against the active account. Allowlist-gated (exposure-increasing). */
+  /** Borrow debt against the active account. */
   ACCOUNT_BORROW = 0x32,
-  /** Repay the active account's debt. Never allowlist-gated. */
+  /** Repay the active account's debt. */
   ACCOUNT_REPAY = 0x33,
-  /** Sweep a token balance out of the active account. Never allowlist-gated. */
+  /** Sweep a token balance out of the active account. */
   ACCOUNT_SWEEP = 0x34,
   /** Assert the active account's LTV does not exceed a bound (`PositionUnhealthy` otherwise). */
   ASSERT_HEALTH = 0x35,

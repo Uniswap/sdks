@@ -83,7 +83,7 @@ export class MarginPlanner {
 
   /**
    * Supplies `amount` of the market's collateral from the active account (0 == `OPEN_DELTA`, the
-   * account's full collateral-token balance). Requires an allowlisted adapter.
+   * account's full collateral-token balance).
    */
   supplyCollateral(adapter: Address, market: Market, amount: bigint): this {
     return this.add(MarginAction.ACCOUNT_SUPPLY_COLLATERAL, [adapter, market, amount])
@@ -315,7 +315,7 @@ export class MarginPlanner {
 
 /** Parameters for {@link withdrawCollateralPlan}. */
 export interface WithdrawCollateralPlanParams {
-  /** The lending adapter. Withdrawals are not allowlist-gated — a position must always be exitable. */
+  /** The lending adapter the position was opened with. */
   adapter: Address
   /** The (collateral, debt) pair to withdraw from. */
   market: Market

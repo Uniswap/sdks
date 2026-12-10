@@ -266,8 +266,8 @@ const delever = decreasePositionCall({
 })
 ```
 
-Closing and delevering **never** require the adapter to be allowlisted, so a position is always
-exitable — even if its adapter is later removed from governance's allowlist.
+There is no onchain adapter allowlist: the caller chooses the adapter on every path, so vet it
+before signing. A hostile adapter reaches only the caller's own account.
 
 ## Withdraw collateral (without touching debt)
 
@@ -330,8 +330,8 @@ The sibling primitives are encoded the same way, for recovering a position when 
 unavailable: `accountSupplyCollateralCall`, `accountRepayCall` (pass `FULL_CLOSE` for a share-based
 full repay that leaves no interest dust), `accountBorrowCall`, and `accountSweepCall` (pass the zero
 address as the currency to sweep native ETH). All of them supply from or deliver to the account
-itself, so they never pull from the owner's wallet, and `borrow` bypasses both the adapter allowlist
-and any health assertion — use `increasePositionCall` instead unless the router is unavailable.
+itself, so they never pull from the owner's wallet, and `borrow` bypasses any health
+assertion — use `increasePositionCall` instead unless the router is unavailable.
 
 ## Going short & venue selection
 
