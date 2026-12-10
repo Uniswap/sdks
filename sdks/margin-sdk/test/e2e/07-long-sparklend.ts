@@ -8,6 +8,22 @@
  */
 import { isAddressEqual, parseUnits } from 'viem'
 
+import {
+  EMPTY_MARKET_DATA,
+  FULL_CLOSE,
+  type Market,
+  closePositionCall,
+  collateralToBuyForLeverage,
+  discoverSparkLendMarkets,
+  getIsSupportedMarket,
+  getPosition,
+  impliedLtv,
+  increasePositionCall,
+  parseLeverageX18,
+  predictMarginAccountAddress,
+  withSlippageUp,
+} from '../../src'
+
 import { type Ctx, withAnvil } from './lib/env'
 import {
   assert,
@@ -26,21 +42,6 @@ import {
   section,
   send,
 } from './lib/helpers'
-import {
-  EMPTY_MARKET_DATA,
-  FULL_CLOSE,
-  type Market,
-  closePositionCall,
-  collateralToBuyForLeverage,
-  discoverSparkLendMarkets,
-  getIsSupportedMarket,
-  getPosition,
-  impliedLtv,
-  increasePositionCall,
-  parseLeverageX18,
-  predictMarginAccountAddress,
-  withSlippageUp,
-} from '../src'
 
 const SUB_ID = 7n
 // Spark's WETH liquidation threshold on the live reserve (86%), which `maxLtvWad` reports.
@@ -102,7 +103,7 @@ export async function run(ctx: Ctx): Promise<void> {
       },
     })
   )
-  const increased = routerEvent<{ adapter: string }>(openReceipt, 'PositionIncreased')
+  const increased = routerEvent(openReceipt, 'PositionIncreased')
   assert(increased?.adapter.toLowerCase() === adapter.toLowerCase(), 'PositionIncreased names the SparkLend adapter')
 
   const position = await getPosition(ctx.publicClient, { adapter, account, market })
@@ -143,10 +144,7 @@ export async function run(ctx: Ctx): Promise<void> {
       },
     })
   )
-  const decreased = routerEvent<{ debtTotal: bigint; collateralTotal: bigint; collateralReturned: bigint }>(
-    closeReceipt,
-    'PositionDecreased'
-  )
+  const decreased = routerEvent(closeReceipt, 'PositionDecreased')
   assert(decreased?.debtTotal === 0n && decreased.collateralTotal === 0n, 'full close emptied the Spark position')
   const residual = (await balanceOf(ctx, weth, deployer)) - wethBefore
   assert(residual === decreased!.collateralReturned && residual > 0n, `residual returned: ${fmt(residual, 18, 'WETH')}`)

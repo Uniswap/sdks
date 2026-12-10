@@ -7,6 +7,16 @@
  */
 import { parseUnits } from 'viem'
 
+import {
+  closePositionCall,
+  collateralToBuyForLeverage,
+  getMarginAccountAddress,
+  getPosition,
+  increasePositionCall,
+  parseLeverageX18,
+  withSlippageUp,
+} from '../../src'
+
 import { type Ctx, withAnvil } from './lib/env'
 import {
   assert,
@@ -22,15 +32,6 @@ import {
   section,
   send,
 } from './lib/helpers'
-import {
-  closePositionCall,
-  collateralToBuyForLeverage,
-  getMarginAccountAddress,
-  getPosition,
-  increasePositionCall,
-  parseLeverageX18,
-  withSlippageUp,
-} from '../src'
 
 const LONG_SUB_ID = 4n
 const SHORT_SUB_ID = 5n

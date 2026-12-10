@@ -1,9 +1,9 @@
 name: "Margin SDK Fork Tests"
 
-# END-TO-END GATE — runs the margin-sdk demo suite (demo/run-all.ts) against an anvil fork of
+# END-TO-END GATE — runs the margin-sdk end-to-end suite (test/e2e/run-all.ts) against an anvil fork of
 # mainnet, exercising the SDK against the LIVE deployed margin stack.
 #
-# The demo flows route their swaps through a Universal Router with already-unlocked V4_SWAP
+# The e2e flows route their swaps through a Universal Router with already-unlocked V4_SWAP
 # support (v4-periphery #491), which the canonical historical mainnet deployments predate — so the
 # suite deploys one onto the fork from a v4-periphery build. That build is what this job provides:
 # it clones v4-periphery at the commit the committed ABI bindings are pinned to and runs
@@ -11,7 +11,8 @@ name: "Margin SDK Fork Tests"
 # V4_PERIPHERY_PATH.
 #
 # This lives outside the shared monorepo test job on purpose: `bun run test` for the package stays
-# unit-tests + package check (fast, no foundry, no v4-periphery checkout), and the expensive fork
+# typecheck (including the e2e flows) + unit tests + package check (fast, no foundry,
+# no v4-periphery checkout), and the expensive fork
 # suite runs only on PRs that touch the package.
 #
 # Without a fork RPC (`FORK_URL`) the suite skips cleanly and the job passes — see
@@ -28,7 +29,7 @@ permissions:
 
 jobs:
   margin-fork-tests:
-    name: Run the demo suite against an anvil mainnet fork
+    name: Run the e2e suite against an anvil mainnet fork
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

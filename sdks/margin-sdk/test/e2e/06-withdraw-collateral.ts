@@ -11,6 +11,21 @@
  */
 import { parseUnits, zeroAddress } from 'viem'
 
+import {
+  CONTRACT_BALANCE,
+  MSG_SENDER,
+  MarginPlanner,
+  accountWithdrawCollateralCall,
+  collateralToBuyForLeverage,
+  executeCall,
+  getMarginAccountAddress,
+  getPosition,
+  increasePositionCall,
+  isMarginSdkError,
+  parseLeverageX18,
+  withdrawCollateralPlan,
+} from '../../src'
+
 import { type Ctx, withAnvil } from './lib/env'
 import {
   assert,
@@ -27,20 +42,6 @@ import {
   section,
   send,
 } from './lib/helpers'
-import {
-  CONTRACT_BALANCE,
-  MSG_SENDER,
-  MarginPlanner,
-  accountWithdrawCollateralCall,
-  collateralToBuyForLeverage,
-  executeCall,
-  getMarginAccountAddress,
-  getPosition,
-  increasePositionCall,
-  isMarginSdkError,
-  parseLeverageX18,
-  withdrawCollateralPlan,
-} from '../src'
 
 const SUB_ID = 7n
 const NATIVE_SUB_ID = 8n

@@ -555,7 +555,7 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   v4-periphery at the pin. viem encodes tuples positionally, so this closes the
   silent-wrong-calldata risk of a contract field reorder. When the contracts move, re-pin with
   `bun scripts/generate-abis.ts --update-pin` against the new checkout.
-- **`bun run test:fork`** — the end-to-end demo suite against an anvil mainnet fork (see below).
+- **`bun run test:fork`** — the end-to-end suite ([`test/e2e/`](./test/e2e)) against an anvil mainnet fork (see below).
   Not part of `test`: it needs foundry. The flows route through the live temporary Universal Router
   2.3.0 (`0x000000006783f81d94E13BbC0A0b530d97E02913`) when the fork has it; set
   `MARGIN_DEMO_UNIVERSAL_ROUTER` to another compatible deployment, or to `deploy` to deploy the
@@ -564,9 +564,9 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   PR touching the package, cloning and building v4-periphery at the same pin as the ABI gate, so
   the SDK is exercised against the live deployment on every change.
 
-## End-to-end demos
+## End-to-end tests
 
-[`demo/`](./demo) contains runnable flows that validate the SDK against the live deployment on an
+[`test/e2e/`](./test/e2e) contains runnable flows that validate the SDK against the live deployment on an
 anvil mainnet fork — each mirrors a v4-periphery contract test: the full long lifecycle,
 native-ETH equity, Aave v3/v4 shorts, a cross-venue delta-neutral hedge on sub-accounts, a SparkLend
 long, and raw
@@ -574,8 +574,11 @@ long, and raw
 escape hatch). With [foundry](https://getfoundry.sh) installed:
 
 ```bash
-bun run demo
+bun run test:e2e
 ```
+
+The flows are typechecked as part of `bun run test`, so an SDK API change that breaks one fails
+the unit gate even without a fork.
 
 ## Error handling
 

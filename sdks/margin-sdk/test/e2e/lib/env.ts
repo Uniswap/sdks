@@ -26,7 +26,8 @@ import {
   encodeMorphoMarketData,
   getMarginAddresses,
   toPoolKey,
-} from '../../src'
+} from '../../../src'
+
 import { liftAaveV3DebtBorrowCap, restoreAaveV3Collateral, seedMorphoLiquidity } from './helpers'
 
 // The live Morpho Blue WETH/USDC 86% LLTV market `longMarket` targets (verified onchain against

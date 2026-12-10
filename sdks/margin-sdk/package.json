@@ -39,7 +39,7 @@
     "regenerate:abis": "bun scripts/generate-abis.ts",
     "check:abis": "bun scripts/generate-abis.ts --check",
     "test:fork": "bun scripts/fork-tests.ts",
-    "demo": "bun demo/run-all.ts"
+    "test:e2e": "bun test/e2e/run-all.ts"
   },
   "exports": {
     ".": {

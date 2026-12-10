@@ -1,10 +1,10 @@
 /**
- * Runs every demo flow sequentially against one anvil mainnet fork, impersonating the margin
+ * Runs every end-to-end flow sequentially against one anvil mainnet fork, impersonating the margin
  * deployer (0x58e28b95a2ee57c4E90613AFce9e8CCEED3aB1E8) as the sender. Each flow mirrors a
  * v4-periphery contract test and exercises the SDK end-to-end against the LIVE deployed stack.
  *
- *   bun demo/run-all.ts            (or: bun run demo)
- *   MARGIN_DEMO_RPC=<url> bun demo/run-all.ts
+ *   bun test/e2e/run-all.ts            (or: bun run test:e2e)
+ *   MARGIN_DEMO_RPC=<url> bun test/e2e/run-all.ts
  */
 import { run as longLifecycle } from './01-long-lifecycle'
 import { run as nativeEth } from './02-native-eth'
@@ -26,5 +26,5 @@ await withAnvil(async (ctx) => {
   await executePlans(ctx)
   await withdrawCollateral(ctx)
   await sparkLend(ctx)
-  console.log('\nall demo flows passed ✓')
+  console.log('\nall e2e flows passed ✓')
 })

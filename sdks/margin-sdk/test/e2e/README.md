@@ -1,4 +1,4 @@
-# margin-sdk demos
+# margin-sdk end-to-end tests
 
 End-to-end validation that the SDK can drive **every flow the v4-periphery margin contract tests
 exercise**, against the **live mainnet deployment** (router, adapters, Morpho Blue, Aave v3,
@@ -6,17 +6,18 @@ Aave v4, SparkLend, the temporary Universal Router 2.3.0, and the real ETH/USDC 
 deployer/governance EOA (`0x58e28b95a2ee57c4E90613AFce9e8CCEED3aB1E8`), impersonated by anvil.
 
 ```bash
-bun run demo                 # all flows on one fork
-bun demo/01-long-lifecycle.ts  # or any single flow
-MARGIN_DEMO_RPC=<url> bun run demo   # custom fork RPC (defaults to publicnode)
+bun run test:e2e                       # all flows on one fork
+bun test/e2e/01-long-lifecycle.ts      # or any single flow
+MARGIN_DEMO_RPC=<url> bun run test:e2e # custom fork RPC (defaults to publicnode)
 ```
 
-Requires [foundry](https://getfoundry.sh) (`anvil` on the PATH). Each flow boots (or shares) a
+Requires [foundry](https://getfoundry.sh) (`anvil` on the PATH). The flows are typechecked by
+`bun run typecheck` (and so by `bun run test`) even when no fork runs. Each flow boots (or shares) a
 fork pinned ~32 blocks below head, funds the sender with `deal`-style storage writes, and runs
 every transaction through `simulateContract` → `writeContract` with receipt-status checks — a
 revert anywhere fails the run.
 
-| Demo | Mirrors (v4-periphery test)                                                                          | What it proves                                                                                                                                                                                                                                                                                                                                           |
+| Flow | Mirrors (v4-periphery test)                                                                          | What it proves                                                                                                                                                                                                                                                                                                                                           |
 | ---- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `01` | `MarginRouterIntegration.t.sol`, `MarginRouterE2E.fork.t.sol`                                        | Full long lifecycle on Morpho: offchain `accountOf` prediction, Permit2 setup, quoter-sized 2x open, event decoding, SDK-vs-onchain health math, top-up, leverage-only increase, partial delever, full close with residual returned.                                                                                                                     |
 | `02` | `MarginRouterNative.t.sol`                                                                           | Native-ETH equity: open and top up with raw `msg.value` (no approvals), close returns WETH.                                                                                                                                                                                                                                                              |

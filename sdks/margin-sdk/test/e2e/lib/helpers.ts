@@ -1,6 +1,9 @@
 import {
   type Abi,
   type Address,
+  type ContractEventName,
+  type ContractFunctionName,
+  type DecodeEventLogReturnType,
   type Hex,
   type TransactionReceipt,
   createWalletClient,
@@ -16,11 +19,11 @@ import {
 } from 'viem'
 import { mainnet } from 'viem/chains'
 
-import { type Ctx, V4_QUOTER } from './env'
 import {
   AAVE_LENDING_ADAPTER_ABI,
   LENDING_ADAPTER_ABI,
   MARGIN_ROUTER_ABI,
+  type ContractWrite,
   MAX_UINT160,
   type Market,
   buildV4ExactOutRoute,
@@ -28,7 +31,9 @@ import {
   swapZeroForOne,
   withSlippageUp,
   permit2ApproveCall,
-} from '../../src'
+} from '../../../src'
+
+import { type Ctx, V4_QUOTER } from './env'
 
 // ---------------------------------------------------------------------------
 // Logging & assertions
@@ -77,27 +82,28 @@ export function fmtWad(ratio: bigint): string {
 // ---------------------------------------------------------------------------
 
 /** Simulates a write descriptor as the deployer (surfacing decoded reverts), then sends it. */
-export async function send(
-  ctx: Ctx,
-  call: {
+export async function send<
+  const TAbi extends Abi,
+  TFunctionName extends ContractFunctionName<TAbi, 'nonpayable' | 'payable'>
+>(ctx: Ctx, call: ContractWrite<TAbi, TFunctionName>): Promise<TransactionReceipt> {
+  // `call` is checked against its ABI at every call site; viem cannot resolve its own generic
+  // parameter types inside a generic body, so erase once here rather than at each caller.
+  const erased = call as unknown as {
     address: Address
-    abi: Abi | readonly unknown[]
+    abi: Abi
     functionName: string
     args: readonly unknown[]
     value?: bigint
   }
-): Promise<TransactionReceipt> {
-  const { request } = await ctx.publicClient.simulateContract({
-    account: ctx.deployer,
-    address: call.address,
-    abi: call.abi as Abi,
-    functionName: call.functionName,
-    args: call.args as unknown[],
-    value: call.value,
-  })
+  await ctx.publicClient.simulateContract({ ...erased, account: ctx.deployer })
   // anvil's fork-mode gas estimates run a hair low (cold-slot surcharges on lazily-loaded
-  // state), so pad the demo sends rather than trusting the estimate to the wei.
-  const hash = await ctx.wallet.writeContract({ ...request, gas: 5_000_000n } as never)
+  // state), so pad the e2e sends rather than trusting the estimate to the wei.
+  const hash = await ctx.wallet.writeContract({
+    ...erased,
+    account: ctx.deployer,
+    chain: mainnet,
+    gas: 5_000_000n,
+  })
   const receipt = await ctx.publicClient.waitForTransactionReceipt({ hash })
   if (receipt.status !== 'success') {
     // Replay as eth_call at the parent block to surface the revert reason.
@@ -124,12 +130,12 @@ export async function send(
 }
 
 /** Decodes the first `eventName` log in a receipt using the SDK router ABI. */
-export function routerEvent<T = Record<string, unknown>>(
+export function routerEvent<TEventName extends ContractEventName<typeof MARGIN_ROUTER_ABI>>(
   receipt: TransactionReceipt,
-  eventName: string
-): T | undefined {
-  const logs = parseEventLogs({ abi: MARGIN_ROUTER_ABI, logs: receipt.logs, eventName: eventName as never })
-  return logs[0]?.args as T | undefined
+  eventName: TEventName
+): DecodeEventLogReturnType<typeof MARGIN_ROUTER_ABI, TEventName>['args'] | undefined {
+  const [log] = parseEventLogs({ abi: MARGIN_ROUTER_ABI, logs: receipt.logs, eventName })
+  return log?.args as DecodeEventLogReturnType<typeof MARGIN_ROUTER_ABI, TEventName>['args'] | undefined
 }
 
 // ---------------------------------------------------------------------------

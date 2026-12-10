@@ -6,6 +6,17 @@
  */
 import { parseUnits } from 'viem'
 
+import {
+  addCollateralCall,
+  closePositionCall,
+  collateralToBuyForLeverage,
+  getMarginAccountAddress,
+  getPosition,
+  increasePositionCall,
+  parseLeverageX18,
+  withSlippageUp,
+} from '../../src'
+
 import { type Ctx, withAnvil } from './lib/env'
 import {
   assert,
@@ -21,16 +32,6 @@ import {
   section,
   send,
 } from './lib/helpers'
-import {
-  addCollateralCall,
-  closePositionCall,
-  collateralToBuyForLeverage,
-  getMarginAccountAddress,
-  getPosition,
-  increasePositionCall,
-  parseLeverageX18,
-  withSlippageUp,
-} from '../src'
 
 const SUB_ID = 1n
 
@@ -72,7 +73,7 @@ export async function run(ctx: Ctx): Promise<void> {
       nativeEquity: equity,
     })
   )
-  const increased = routerEvent<{ equity: bigint; collateralTotal: bigint }>(openReceipt, 'PositionIncreased')
+  const increased = routerEvent(openReceipt, 'PositionIncreased')
   assert(increased?.equity === equity, 'msg.value became the position equity (wrapped to WETH)')
   assert(increased!.collateralTotal === 2n * equity, '2x native open holds exactly 2 WETH collateral')
   note(`opened with raw ETH: no ERC-20 approval, no Permit2 — value=${fmt(equity, 18, 'ETH')}`)

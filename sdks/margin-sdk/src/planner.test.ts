@@ -307,7 +307,9 @@ describe('withdrawCollateralPlan', () => {
   })
 
   test('rejects a native-ETH market', () => {
-    expect(() => withdrawCollateralPlan({ ...base, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(MarginSdkError)
+    expect(() => withdrawCollateralPlan({ ...base, market: { collateral: ZERO, debt: USDC, data: '0x' } })).toThrow(
+      MarginSdkError
+    )
   })
 })
 

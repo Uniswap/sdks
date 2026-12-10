@@ -4,26 +4,8 @@
  * open a 2x long WETH/USDC, verify events and health, add collateral, add leverage with no new
  * equity, partially delever, then fully close and collect the residual.
  */
-import { type Address, parseUnits } from 'viem'
+import { parseUnits } from 'viem'
 
-import { type Ctx, withAnvil } from './lib/env'
-import {
-  assert,
-  assertApprox,
-  balanceOf,
-  deadline,
-  deal,
-  ensurePermit2,
-  fmt,
-  fmtWad,
-  note,
-  ok,
-  demoRoute,
-  quoteSwapInput,
-  routerEvent,
-  section,
-  send,
-} from './lib/helpers'
 import {
   FULL_CLOSE,
   addCollateralCall,
@@ -43,7 +25,26 @@ import {
   predictMarginAccountAddress,
   projectDebt,
   withSlippageUp,
-} from '../src'
+} from '../../src'
+
+import { type Ctx, withAnvil } from './lib/env'
+import {
+  assert,
+  assertApprox,
+  balanceOf,
+  deadline,
+  deal,
+  ensurePermit2,
+  fmt,
+  fmtWad,
+  note,
+  ok,
+  demoRoute,
+  quoteSwapInput,
+  routerEvent,
+  section,
+  send,
+} from './lib/helpers'
 
 const SUB_ID = 0n
 
@@ -112,19 +113,9 @@ export async function run(ctx: Ctx): Promise<void> {
   )
 
   // -- 4. Events decode through the SDK ABI ------------------------------------------------------
-  const created = routerEvent<{ owner: string; account: string; subId: bigint }>(openReceipt, 'AccountCreated')
+  const created = routerEvent(openReceipt, 'AccountCreated')
   assert(created?.account === predicted, 'AccountCreated emitted for the predicted address')
-  const increased = routerEvent<{
-    adapter: Address
-    equity: bigint
-    collateralBought: bigint
-    debtDrawn: bigint
-    collateralTotal: bigint
-    debtTotal: bigint
-    currentLtv: bigint
-    maxLtv: bigint
-    healthFactorWad: bigint
-  }>(openReceipt, 'PositionIncreased')
+  const increased = routerEvent(openReceipt, 'PositionIncreased')
   assert(increased !== undefined, 'PositionIncreased emitted')
   // every position event names the adapter its figures come from; indexers accept only trusted ones
   assert(increased!.adapter.toLowerCase() === adapter.toLowerCase(), 'PositionIncreased names the adapter')
@@ -160,7 +151,7 @@ export async function run(ctx: Ctx): Promise<void> {
       params: { adapter, market, amount: topUp, subId: SUB_ID, deadline: await deadline(ctx) },
     })
   )
-  const added = routerEvent<{ amount: bigint; debtTotal: bigint; currentLtv: bigint }>(addReceipt, 'CollateralAdded')
+  const added = routerEvent(addReceipt, 'CollateralAdded')
   assert(added?.amount === topUp, 'CollateralAdded: exact top-up amount')
   // debt is untouched by the add but accrues a few wei of interest across the blocks in between
   assertApprox(added!.debtTotal, position.debtAmount, 1, 'CollateralAdded: debt unchanged (± accrued interest)')
@@ -277,10 +268,7 @@ export async function run(ctx: Ctx): Promise<void> {
       },
     })
   )
-  const decreased = routerEvent<{ debtTotal: bigint; collateralTotal: bigint; collateralReturned: bigint }>(
-    closeReceipt,
-    'PositionDecreased'
-  )
+  const decreased = routerEvent(closeReceipt, 'PositionDecreased')
   assert(decreased?.debtTotal === 0n && decreased.collateralTotal === 0n, 'full close emptied the position')
   const residual = (await balanceOf(ctx, weth, deployer)) - wethBefore
   assert(

@@ -7,23 +7,6 @@
  */
 import { type Address, parseUnits } from 'viem'
 
-import { type Ctx, withAnvil } from './lib/env'
-import {
-  assert,
-  assertApprox,
-  deadline,
-  deal,
-  ensurePermit2,
-  fmt,
-  fmtWad,
-  demoRoute,
-  note,
-  ok,
-  quoteSwapInput,
-  routerEvent,
-  section,
-  send,
-} from './lib/helpers'
 import {
   type LendingVenue,
   type Market,
@@ -41,7 +24,25 @@ import {
   parseLeverageX18,
   WAD,
   withSlippageUp,
-} from '../src'
+} from '../../src'
+
+import { type Ctx, withAnvil } from './lib/env'
+import {
+  assert,
+  assertApprox,
+  deadline,
+  deal,
+  ensurePermit2,
+  fmt,
+  fmtWad,
+  demoRoute,
+  note,
+  ok,
+  quoteSwapInput,
+  routerEvent,
+  section,
+  send,
+} from './lib/helpers'
 
 // One Aave position per (owner, subId): Aave health is account-wide, so each venue gets its own
 // sub-account (the docs' §3.2 rule the router does not enforce for you).
@@ -213,10 +214,7 @@ async function shortLifecycle(ctx: Ctx, venue: LendingVenue, adapter: Address, m
       },
     })
   )
-  const increased = routerEvent<{ collateral: string; debt: string; debtDrawn: bigint; maxLtv: bigint }>(
-    openReceipt,
-    'PositionIncreased'
-  )
+  const increased = routerEvent(openReceipt, 'PositionIncreased')
   assert(
     increased!.collateral.toLowerCase() === market.collateral.toLowerCase() &&
       increased!.debt.toLowerCase() === market.debt.toLowerCase(),
@@ -260,10 +258,7 @@ async function shortLifecycle(ctx: Ctx, venue: LendingVenue, adapter: Address, m
       },
     })
   )
-  const decreased = routerEvent<{ debtTotal: bigint; collateralTotal: bigint; collateralReturned: bigint }>(
-    closeReceipt,
-    'PositionDecreased'
-  )
+  const decreased = routerEvent(closeReceipt, 'PositionDecreased')
   assert(decreased?.debtTotal === 0n && decreased.collateralTotal === 0n, `${venue} short fully closed`)
   assertApprox(
     decreased!.collateralReturned,
