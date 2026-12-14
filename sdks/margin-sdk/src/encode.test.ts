@@ -178,6 +178,32 @@ describe('encodeIncreasePosition', () => {
   })
 })
 
+describe('universalRouter is never the margin router', () => {
+  test('increase, decrease and close descriptors reject it', () => {
+    const asOwn = { ...BASE_INCREASE, universalRouter: ROUTER }
+    expectCode(() => increasePositionCall({ marginRouter: ROUTER, params: asOwn }), 'INVALID_INPUT')
+    const close = {
+      adapter: ADAPTER,
+      market: LONG_MARKET,
+      maxCollateralIn: 1n,
+      ...ROUTE,
+      routeInputs: [...ROUTE.routeInputs],
+      universalRouter: ROUTER.toLowerCase() as Address,
+      deadline: 1n,
+    }
+    expectCode(() => closePositionCall({ marginRouter: ROUTER, params: close }), 'INVALID_INPUT')
+    expectCode(
+      () =>
+        decreasePositionCall({
+          marginRouter: ROUTER,
+          params: { ...close, debtToRepay: 1n, maxLtvAfter: 5n * 10n ** 17n },
+        }),
+      'INVALID_INPUT'
+    )
+    expect(() => increasePositionCall({ marginRouter: ROUTER, params: BASE_INCREASE })).not.toThrow()
+  })
+})
+
 describe('encodeDecreasePosition', () => {
   const partial = {
     adapter: ADAPTER,

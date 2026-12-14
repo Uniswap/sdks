@@ -37,6 +37,19 @@ describe('blocksToSeconds', () => {
     expect(blocksToSeconds(0n, { chainId: 8453 })).toBe(0n)
   })
 
+  test('a missing or malformed blockTime throws the SDK error, not a TypeError', () => {
+    for (const bad of [undefined, null, 12, {}, { chainId: '1' }, { msPerBlock: 12_000 }]) {
+      let thrown: unknown
+      try {
+        blocksToSeconds(1n, bad as unknown as { chainId: number })
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(MarginSdkError)
+      expect((thrown as MarginSdkError).code).toBe('INVALID_INPUT')
+    }
+  })
+
   test('rejects negative blocks, non-positive block times, and unknown chains', () => {
     expect(() => blocksToSeconds(-1n, MAINNET)).toThrow(MarginSdkError)
     expect(() => blocksToSeconds(1n, { msPerBlock: 0n })).toThrow(MarginSdkError)

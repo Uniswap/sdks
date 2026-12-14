@@ -6,6 +6,7 @@ import {
   type GetValue,
   type Hex,
   encodeFunctionData,
+  isAddress,
   isAddressEqual,
   size,
   zeroAddress,
@@ -206,6 +207,25 @@ export function encodeIncreasePosition(params: IncreaseParams, opts?: { nativeEq
 }
 
 /**
+ * The Universal Router is a per-call parameter next to the margin router, and both come from
+ * deployment config, so a copy-paste can name the margin router as its own Universal Router. That
+ * can only revert onchain; catch it offchain.
+ */
+function validateNotMarginRouter(marginRouter: Address, universalRouter: Address | undefined): void {
+  if (universalRouter === undefined) return
+  if (
+    isAddress(marginRouter, { strict: false }) &&
+    isAddress(universalRouter, { strict: false }) &&
+    isAddressEqual(marginRouter, universalRouter)
+  ) {
+    throw new MarginSdkError(
+      'INVALID_INPUT',
+      'universalRouter is the margin router itself; pass a Universal Router 2.3.0+ (one that exposes executeNested)'
+    )
+  }
+}
+
+/**
  * `increasePosition` write descriptor. Set `nativeEquity` to fund the position with native ETH
  * (wrapped to WETH onchain; the market collateral must be WETH) — it becomes the transaction
  * value and `params.equity` must be 0.
@@ -216,6 +236,7 @@ export function increasePositionCall(p: {
   nativeEquity?: bigint
 }): ContractWrite<typeof MARGIN_ROUTER_ABI, 'increasePosition'> {
   const isNative = isNativeAmount(p.nativeEquity, 'nativeEquity')
+  validateNotMarginRouter(p.marginRouter, p.params.universalRouter)
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,
@@ -322,6 +343,7 @@ export function decreasePositionCall(p: {
   marginRouter: Address
   params: DecreaseParams
 }): ContractWrite<typeof MARGIN_ROUTER_ABI, 'decreasePosition'> {
+  validateNotMarginRouter(p.marginRouter, p.params.universalRouter)
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,

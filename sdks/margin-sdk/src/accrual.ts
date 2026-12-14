@@ -32,9 +32,28 @@ import { type Market } from './types.js'
 export type BlockTime = { chainId: number } | { msPerBlock: bigint }
 
 function resolveMsPerBlock(blockTime: BlockTime): bigint {
-  const ms = 'msPerBlock' in blockTime ? blockTime.msPerBlock : getBlockTimeMs(blockTime.chainId)
-  if (ms <= 0n) throw new MarginSdkError('INVALID_INPUT', `msPerBlock must be positive, got ${ms}`)
-  return ms
+  // TypeScript enforces the shape; a plain-JavaScript caller can still omit it or pass a primitive
+  if (typeof blockTime !== 'object' || blockTime === null) {
+    throw new MarginSdkError(
+      'INVALID_INPUT',
+      `blockTime is required: { chainId } for a chain in BLOCK_TIME_MS or { msPerBlock } (a bigint), got ${String(
+        blockTime
+      )}`
+    )
+  }
+  if ('msPerBlock' in blockTime) {
+    if (typeof blockTime.msPerBlock !== 'bigint' || blockTime.msPerBlock <= 0n) {
+      throw new MarginSdkError(
+        'INVALID_INPUT',
+        `msPerBlock must be a positive bigint, got ${String(blockTime.msPerBlock)}`
+      )
+    }
+    return blockTime.msPerBlock
+  }
+  if (!('chainId' in blockTime) || typeof blockTime.chainId !== 'number') {
+    throw new MarginSdkError('INVALID_INPUT', 'blockTime must hold a numeric chainId or a msPerBlock bigint')
+  }
+  return getBlockTimeMs(blockTime.chainId)
 }
 
 /** Converts a block-count horizon into seconds at the chain's block time, rounded up. */
