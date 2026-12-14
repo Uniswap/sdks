@@ -257,6 +257,23 @@ describe('quoteMarket: feasibility gates', () => {
     expect(quoteMarket({ ...aaveV3, collateralSupplyCapHeadroom: parseUnits('3.3', 18) }, intent).feasible).toBe(true)
   })
 
+  test('the PoolManager must hold the open input and the close input', () => {
+    const q = quoteMarket(morpho86, intent)
+    const collateralToBuy = q.collateralAfter - intent.equity
+    expect(quoteMarket({ ...morpho86, poolManagerDebtBalance: q.borrowAmount - 1n }, intent).reasons).toEqual([
+      'POOL_MANAGER_INVENTORY_OPEN',
+    ])
+    expect(quoteMarket({ ...morpho86, poolManagerDebtBalance: q.borrowAmount }, intent).feasible).toBe(true)
+    // the close sells about collateralToBuy of collateral, with the same cap headroom (10% by default)
+    expect(quoteMarket({ ...morpho86, poolManagerCollateralBalance: collateralToBuy }, intent).reasons).toEqual([
+      'POOL_MANAGER_INVENTORY_CLOSE',
+    ])
+    expect(
+      quoteMarket({ ...morpho86, poolManagerCollateralBalance: (collateralToBuy * 11n) / 10n }, intent).feasible
+    ).toBe(true)
+    expect(() => quoteMarket({ ...morpho86, poolManagerCollateralBalance: -1n }, intent)).toThrow(MarginSdkError)
+  })
+
   test('ineligible markets are priced but never feasible', () => {
     const q = quoteMarket({ ...morpho86, eligible: false }, intent)
     expect(q.feasible).toBe(false)

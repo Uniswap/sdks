@@ -67,6 +67,17 @@ export interface MarketCandidate {
   totalBorrow: bigint
   /** Borrowable liquidity, debt units. Default `totalSupply - totalBorrow`. */
   availableLiquidity?: bigint
+  /**
+   * The PoolManager's balance of the debt token (`poolManagerBalanceCall`), debt units. The open
+   * swap's input is flash-taken from it, so an open needing more is infeasible. Omit to skip the gate.
+   */
+  poolManagerDebtBalance?: bigint
+  /**
+   * The PoolManager's balance of the collateral token, collateral units. A close sells collateral
+   * flash-taken from it, so a position whose close would need more cannot close through
+   * `decreasePosition` in one call. Omit to skip the gate.
+   */
+  poolManagerCollateralBalance?: bigint
   /** Remaining room under the debt reserve's borrow cap, debt units. Omit when the venue has none. */
   borrowCapHeadroom?: bigint
   /** Remaining room under the collateral reserve's supply cap, collateral units. Omit when the venue has none. */
@@ -115,6 +126,8 @@ export type SelectionReason =
   | 'NOT_ELIGIBLE'
   | 'LEVERAGE_EXCEEDS_BORROW_CAP'
   | 'INSUFFICIENT_LIQUIDITY'
+  | 'POOL_MANAGER_INVENTORY_OPEN'
+  | 'POOL_MANAGER_INVENTORY_CLOSE'
   | 'UTILIZATION_TOO_HIGH'
   | 'BORROW_CAP_HEADROOM'
   | 'SUPPLY_CAP_HEADROOM'
@@ -230,6 +243,12 @@ function validateCandidate(c: MarketCandidate): void {
   if (c.oraclePriceDebtPerCollateralToken <= 0n) fail('oraclePriceDebtPerCollateralToken must be positive')
   if (c.totalBorrow < 0n || c.totalSupply < c.totalBorrow) fail('totalSupply must be at least totalBorrow')
   if (c.availableLiquidity !== undefined && c.availableLiquidity < 0n) fail('availableLiquidity must be non-negative')
+  if (c.poolManagerDebtBalance !== undefined && c.poolManagerDebtBalance < 0n) {
+    fail('poolManagerDebtBalance must be non-negative')
+  }
+  if (c.poolManagerCollateralBalance !== undefined && c.poolManagerCollateralBalance < 0n) {
+    fail('poolManagerCollateralBalance must be non-negative')
+  }
   if (!Number.isFinite(c.riskRank)) fail('riskRank must be finite')
 }
 
@@ -318,8 +337,21 @@ export function quoteMarket(
   if (ltvAfter > candidate.borrowLtvCap) reasons.push('LEVERAGE_EXCEEDS_BORROW_CAP')
   const available = candidate.availableLiquidity ?? candidate.totalSupply - candidate.totalBorrow
   if (borrowAmount > available) reasons.push('INSUFFICIENT_LIQUIDITY')
-  if (hasDebt && utilizationAfter > opts.maxUtilizationAfter) reasons.push('UTILIZATION_TOO_HIGH')
+  // every routed swap flash-takes its input from the PoolManager: the debt on the open, and on the
+  // close the collateral that buys the debt back, which at the quote is collateralToBuy (the same
+  // cap headroom absorbs price moves and accrual between open and close)
   const headroomFactor = WAD + opts.capHeadroomWad
+  if (candidate.poolManagerDebtBalance !== undefined && candidate.poolManagerDebtBalance < borrowAmount) {
+    reasons.push('POOL_MANAGER_INVENTORY_OPEN')
+  }
+  if (
+    hasDebt &&
+    candidate.poolManagerCollateralBalance !== undefined &&
+    candidate.poolManagerCollateralBalance * WAD < collateralToBuy * headroomFactor
+  ) {
+    reasons.push('POOL_MANAGER_INVENTORY_CLOSE')
+  }
+  if (hasDebt && utilizationAfter > opts.maxUtilizationAfter) reasons.push('UTILIZATION_TOO_HIGH')
   if (candidate.borrowCapHeadroom !== undefined && candidate.borrowCapHeadroom * WAD < borrowAmount * headroomFactor) {
     reasons.push('BORROW_CAP_HEADROOM')
   }

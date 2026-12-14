@@ -186,6 +186,38 @@ describe('buildV4NativePoolExactOutRoute', () => {
     ] as `0x${string}`[])
   })
 
+  test('selling WETH pulls at most the PoolManager balance the router can fund', () => {
+    const sell = (poolManagerInputBalance?: bigint) =>
+      buildV4NativePoolExactOutRoute({
+        poolKey: NATIVE_POOL,
+        input: WETH,
+        output: USDC,
+        ...SELL_WETH,
+        recipient: ACCOUNT,
+        weth9: WETH,
+        poolManagerInputBalance,
+      })
+    const pulled = (route: { inputs: `0x${string}`[] }) =>
+      decodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint160' }], route.inputs[0]!)[2]
+    expect(pulled(sell(5n * 10n ** 17n))).toBe(5n * 10n ** 17n)
+    // a balance above the cap leaves the cap, byte-for-byte the unclamped route
+    expect(sell(10n ** 20n).inputs[0]).toBe(CAST_SELL_PERMIT2_TRANSFER_FROM as `0x${string}`)
+    expect(() => sell(0n)).toThrow(MarginSdkError)
+  })
+
+  test('the balance only changes the up-front pull of a WETH sale', () => {
+    const buy = buildV4NativePoolExactOutRoute({
+      poolKey: NATIVE_POOL,
+      input: USDC,
+      output: WETH,
+      ...BUY_WETH,
+      recipient: ACCOUNT,
+      weth9: WETH,
+      poolManagerInputBalance: 1n,
+    })
+    expect(buy.inputs).toEqual([CAST_BUY_V4_SWAP, CAST_WRAP_OUTPUT_TO_ACCOUNT] as `0x${string}`[])
+  })
+
   test('buying WETH: swap paid via Permit2, take the ETH into the UR, wrap exactly amountOut to the account', () => {
     const route = buildV4NativePoolExactOutRoute({
       poolKey: NATIVE_POOL,

@@ -1,4 +1,11 @@
-import { type Abi, type Address, type ContractFunctionArgs, type ContractFunctionName, type PublicClient } from 'viem'
+import {
+  type Abi,
+  type Address,
+  type ContractFunctionArgs,
+  type ContractFunctionName,
+  type PublicClient,
+  erc20Abi,
+} from 'viem'
 
 import { LENDING_ADAPTER_ABI, MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI } from './abis.js'
 import { type Market, type PositionData } from './types.js'
@@ -62,6 +69,33 @@ export async function getAccount(
   p: { marginRouter: Address; owner: Address; subId?: bigint }
 ): Promise<Address> {
   return readContract<Address>(client, accountOfCall(p))
+}
+
+// ---------------------------------------------------------------------------
+// PoolManager: swap-input inventory
+// ---------------------------------------------------------------------------
+
+/**
+ * `token.balanceOf(poolManager)`: the PoolManager's inventory of a market token. Every routed swap
+ * flash-takes its input from the PoolManager, whichever pools the route trades through, and the
+ * router funds at most this much, so it caps the swap input: the debt token on an open, the
+ * collateral token on a decrease or close. A position whose close needs more collateral than the
+ * PoolManager holds cannot close through `decreasePosition` in one call (delever in chunks, or
+ * repay from the wallet with an `execute` plan). `poolManager` is `getMarginAddresses(chainId).poolManager`.
+ */
+export function poolManagerBalanceCall(p: {
+  poolManager: Address
+  token: Address
+}): ContractCall<typeof erc20Abi, 'balanceOf'> {
+  return { address: p.token, abi: erc20Abi, functionName: 'balanceOf', args: [p.poolManager] }
+}
+
+/** Reads the PoolManager's balance of `token` (see {@link poolManagerBalanceCall}). */
+export async function getPoolManagerBalance(
+  client: PublicClient,
+  p: { poolManager: Address; token: Address }
+): Promise<bigint> {
+  return readContract<bigint>(client, poolManagerBalanceCall(p))
 }
 
 /** Whether the account at `address` has been deployed yet (positions can exist only after deploy). */

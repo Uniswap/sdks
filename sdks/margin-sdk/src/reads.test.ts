@@ -11,6 +11,7 @@ import {
   describePositionCall,
   isSupportedMarketCall,
   maxLtvCall,
+  poolManagerBalanceCall,
   positionOfCall,
 } from './reads.js'
 
@@ -28,6 +29,17 @@ const MARKET = { collateral: WETH, debt: USDC, data: '0x' } as const
  * `encodeFunctionData` over each descriptor also proves the args ABI-encode against the SDK ABI.
  */
 describe('read descriptors', () => {
+  test('poolManagerBalanceCall reads the token balance of the PoolManager', () => {
+    const poolManager: Address = '0x000000000004444c5dc75cB358380D2e3dE08A90'
+    const token: Address = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
+    const call = poolManagerBalanceCall({ poolManager, token })
+    expect(call.address).toBe(token)
+    expect(call.functionName).toBe('balanceOf')
+    expect(call.args).toEqual([poolManager])
+    // cast calldata 'balanceOf(address)' 0x000000000004444c5dc75cB358380D2e3dE08A90
+    expect(encodeFunctionData(call)).toBe('0x70a08231000000000000000000000000000000000004444c5dc75cb358380d2e3de08a90')
+  })
+
   const cases: Array<{
     name: string
     call: { address: Address; abi: unknown; functionName: string; args: readonly unknown[] }

@@ -96,6 +96,16 @@ export type ExactOutRouteParams = ExactOutAmount & {
   input: Address
   /** The currency the route buys. Always an ERC-20. */
   output: Address
+  /**
+   * The PoolManager's current balance of `input` (read it with `poolManagerBalanceCall`). The margin
+   * router flash-takes the route's input from the PoolManager and funds the route with
+   * `min(cap, that balance)`. The ERC-20 route settles only what the swap spends, so it ignores this;
+   * the native-pool route that sells WETH pulls its funding up front, so with this set it pulls the
+   * balance instead of the cap when the balance is lower, rather than reverting on a pull the
+   * router's allowance cannot cover. A swap that needs more than the PoolManager holds fails either
+   * way. Read it close to sending: a lower balance at execution still reverts the pull.
+   */
+  poolManagerInputBalance?: bigint
   /** uint128. The route's inner input cap; pass the position call's `maxDebtIn`/`maxCollateralIn`. */
   amountInMaximum: bigint
   /** The bought output's destination: the caller's MarginAccount. */
@@ -199,6 +209,7 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
     // PERMIT2_TRANSFER_FROM moves an exact amount, which the Universal Router would read as the
     // resolved amount if it equalled the sentinel; here it is the cap, so it must stay literal
     const amountInMaximum = toLiteralRouteAmount(p.amountInMaximum, 'amountInMaximum')
+    const pull = clampToPoolManagerBalance(amountInMaximum, p.poolManagerInputBalance)
     return withResolution(p, {
       commands: concatHex([
         numberToHex(UR_COMMAND_PERMIT2_TRANSFER_FROM, { size: 1 }),
@@ -207,7 +218,7 @@ export function buildV4NativePoolExactOutRoute(p: ExactOutRouteParams & { weth9:
         numberToHex(UR_COMMAND_WRAP_ETH, { size: 1 }),
       ]),
       inputs: [
-        encodeAbiParameters(PERMIT2_TRANSFER_FROM_ABI, [p.weth9, ADDRESS_THIS, amountInMaximum]),
+        encodeAbiParameters(PERMIT2_TRANSFER_FROM_ABI, [p.weth9, ADDRESS_THIS, pull]),
         // the pull above already fixes the balance, so no unwrap minimum is asserted (the same bytes
         // as the periphery's fork-tested helper)
         encodeAbiParameters(RECIPIENT_AMOUNT_ABI, [ADDRESS_THIS, 0n]),
@@ -260,6 +271,21 @@ export function prependResolve(route: UniversalRouterRoute, resolution: AmountRe
     commands: concatHex([numberToHex(UR_COMMAND_RESOLVE, { size: 1 }), route.commands]),
     inputs: [encodeResolveInput(resolution), ...route.inputs],
   }
+}
+
+/**
+ * The amount an up-front `PERMIT2_TRANSFER_FROM` can pull: the margin router's Permit2 allowance to the
+ * Universal Router is `min(cap, PoolManager balance of the input)`, so a larger pull reverts.
+ */
+function clampToPoolManagerBalance(cap: bigint, poolManagerBalance: bigint | undefined): bigint {
+  if (poolManagerBalance === undefined) return cap
+  if (poolManagerBalance <= 0n) {
+    throw new MarginSdkError(
+      'INVALID_AMOUNT',
+      `the PoolManager holds ${poolManagerBalance} of the route input, so the margin router cannot fund the swap`
+    )
+  }
+  return poolManagerBalance < cap ? poolManagerBalance : cap
 }
 
 /** The exact-output amount to encode: the sentinel when resolving onchain, else the literal amount. */

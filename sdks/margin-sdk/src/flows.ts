@@ -28,6 +28,12 @@ export interface V4RouteOptions {
   poolKey: PoolKey
   /** Optional per-hop price bound (X36 fixed-point). */
   minHopPriceX36?: bigint
+  /**
+   * The PoolManager's current balance of the swap input (`poolManagerBalanceCall`). Pass it when
+   * the pool is native and the input is WETH, so the route pulls no more than the router can fund;
+   * see `ExactOutRouteParams.poolManagerInputBalance`.
+   */
+  poolManagerInputBalance?: bigint
   /** Optional hook data forwarded to the pool's hooks. */
   hookData?: Hex
 }
@@ -95,6 +101,7 @@ export function buildIncreasePosition(
     weth9: addresses.weth9,
     minHopPriceX36: p.minHopPriceX36,
     hookData: p.hookData,
+    poolManagerInputBalance: p.poolManagerInputBalance,
   })
   return increasePositionCall({
     marginRouter: addresses.marginRouter,
@@ -147,6 +154,7 @@ export function buildDecreasePosition(
     weth9: addresses.weth9,
     minHopPriceX36: p.minHopPriceX36,
     hookData: p.hookData,
+    poolManagerInputBalance: p.poolManagerInputBalance,
   })
   return decreasePositionCall({
     marginRouter: addresses.marginRouter,

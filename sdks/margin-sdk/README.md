@@ -177,6 +177,18 @@ account), so a curated call still borrows or withdraws only the actual cost; but
 plan that runs `routeSwap` before `setAccount` there is no active account, nothing is swept back,
 and the router books the whole cap as spent.
 
+**PoolManager inventory caps every swap**: the router flash-takes each swap's input from the
+v4 PoolManager and funds the route with at most the PoolManager's balance of that token, whichever
+pools the route trades through. An open sells the debt token and a close sells the collateral, so
+the close is usually the binding side: v4 holds most ETH liquidity as native ETH, and its WETH
+balance can be small (tens of WETH on some chains), so a large WETH-collateral position may open
+but not close through `decreasePosition` in one call. Read both tokens with
+`poolManagerBalanceCall` before offering a market, pass them to `selectMarket` (below), and keep
+the projected close input under the collateral balance. A position caught by it delevers in
+smaller steps or repays from the wallet with an `execute` plan. The native-pool route that sells
+WETH pulls its whole cap up front, so pass `poolManagerInputBalance` (to the route builder or the
+flows) and it pulls no more than the router can fund.
+
 **Native ETH equity**: pass `nativeEquity` instead (the router wraps it to WETH; the market
 collateral must be WETH, and `params.equity` must be `0n`):
 
@@ -442,8 +454,11 @@ selection.quotes[0].collateralDropToLiquidation // the buffer to display, e.g. 0
 selection.quotes[0].maxLtvAfter // pass as params.maxLtvAfter to enforce that buffer onchain
 ```
 
-Every quote carries its feasibility `reasons` (borrow cap, liquidity, utilization ceiling, cap
-headroom, health-factor floor) and, once ranked, why it lost (`DOMINATED`, `HIGHER_EXPECTED_COST`,
+Set `poolManagerDebtBalance` and `poolManagerCollateralBalance` on each candidate (from
+`poolManagerBalanceCall`) to gate on the PoolManager's inventory of the open and close swap inputs
+(`POOL_MANAGER_INVENTORY_OPEN` / `POOL_MANAGER_INVENTORY_CLOSE`). Every quote carries its feasibility
+`reasons` (borrow cap, liquidity, PoolManager inventory, utilization ceiling, cap headroom,
+health-factor floor) and, once ranked, why it lost (`DOMINATED`, `HIGHER_EXPECTED_COST`,
 `LOST_RISK_TIEBREAK`), so a market selector can explain the default and still let the user override
 it. Rate curves (`borrowRateApr`) and the liquidation model (`liquidationProbability`) are exported
 on their own for custom scoring.
