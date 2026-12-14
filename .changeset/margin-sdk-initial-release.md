@@ -1,8 +1,8 @@
 ---
-'@uniswap/margin-sdk': patch
+'@uniswap/margin-sdk': minor
 ---
 
-Initial pre-release of the margin trading SDK for the Uniswap v4 margin periphery: a MarginRouter that opens leveraged spot positions from a Universal Router swap plus a borrow against Morpho Blue, Aave v3, SparkLend, Aave v4 or Compound v3.
+Initial release of the margin trading SDK for the Uniswap v4 margin periphery: a MarginRouter that opens leveraged spot positions from a Universal Router swap plus a borrow against Morpho Blue, Aave v3, SparkLend, Aave v4 or Compound v3.
 
 - Deployments: the 2026-12-01 suite at one address table on Ethereum mainnet, Base, Arbitrum One and Robinhood Chain (`getMarginAddresses`, `SupportedChainId`), listing each lending adapter only where its venue is deployed. ABI bindings are forge-generated from v4-periphery `main` and CI-checked against the pin.
 - Entry points: calldata encoders and typed viem/wagmi write descriptors for `increasePosition`, `decreasePosition` (partial and full close), `addCollateral`, `execute`, `multicall` and the forwarded Permit2 `permit`, with offchain validation that mirrors the router's reverts. `buildIncreasePosition` and `buildDecreasePosition` derive the swap route from the position params.
@@ -12,4 +12,4 @@ Initial pre-release of the margin trading SDK for the Uniswap v4 margin peripher
 - Accounts and reads: offchain MarginAccount derivation (`predictMarginAccountAddress`, `getMarginAccountAddress`) and venue-agnostic typed read descriptors, including the PoolManager's inventory of each swap input (`poolManagerBalanceCall`).
 - Markets: discovery across every venue (`discoverAllMarkets`, which fails per venue and reports truncation) and selection (`selectMarket`, `quoteMarket`) that ranks markets by expected cost of carry and liquidation loss, gates them on lending liquidity, caps and PoolManager inventory, and exposes the venue rate curves behind it.
 
-Published as 0.0.x deliberately: the margin contracts are merged to v4-periphery `main` (Uniswap/v4-periphery#563), but every routed swap runs through a temporary, unaudited Universal Router 2.3.0 build, and the package graduates to 0.1.0 once the official 2.3.0 release ships.
+Published as 0.1.0: the margin contracts are merged to v4-periphery `main` (Uniswap/v4-periphery#563), and routed swaps run through the official, audited Universal Router 2.3.0 (`0x00000000658BB5363E5Fba7cA0b86AF6557B50cB` on every supported chain).

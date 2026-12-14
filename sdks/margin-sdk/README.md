@@ -607,10 +607,9 @@ pin also checks the deployed build. The 2026-10-22 mainnet suite (router
 `0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084`) stay live for the positions opened there; this SDK
 version targets the new suite.
 
-> The package is published as a `0.0.x` pre-release until the official Universal Router 2.3.0
-> ships: every routed swap currently runs through the temporary, unaudited 2.3.0 build above. The
-> margin contracts themselves are merged to v4-periphery `main`
-> ([v4-periphery#563](https://github.com/Uniswap/v4-periphery/pull/563)).
+> The margin contracts are merged to v4-periphery `main`
+> ([v4-periphery#563](https://github.com/Uniswap/v4-periphery/pull/563)), and routed swaps run
+> through the official Universal Router 2.3.0 above.
 
 ## Validation gates
 
