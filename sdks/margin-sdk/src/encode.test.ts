@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Address, decodeFunctionData, toFunctionSelector } from 'viem'
 
 import { MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI } from './abis.js'
-import { ADDRESS_THIS, FULL_CLOSE, MSG_SENDER, WAD } from './constants.js'
+import { ADDRESS_THIS, CONTRACT_BALANCE, FULL_CLOSE, MSG_SENDER, WAD } from './constants.js'
 import {
   accountBorrowCall,
   accountRepayCall,
@@ -22,9 +22,11 @@ import {
   encodeExecute,
   encodeIncreasePosition,
   encodeRouterMulticall,
+  executeCall,
   increasePositionCall,
 } from './encode.js'
 import { MarginSdkError } from './errors.js'
+import { MarginPlanner } from './planner.js'
 import { type IncreaseParams } from './types.js'
 
 const WETH: Address = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
@@ -283,6 +285,35 @@ describe('encodeExecute / multicall', () => {
 
   test('multicall rejects an empty batch', () => {
     expect(() => encodeRouterMulticall([])).toThrow(MarginSdkError)
+  })
+})
+
+describe('executeCall', () => {
+  test('sends a finalized plan to its own router with its declared value', () => {
+    const plan = new MarginPlanner({ marginRouter: ROUTER, nativeValue: 7n, weth9: WETH })
+      .wrap(CONTRACT_BALANCE)
+      .setAccount(0n)
+      .pullToAccount(WETH, CONTRACT_BALANCE, false)
+      .finalize()
+    const call = executeCall({ ...plan, deadline: 99n })
+    expect(call.address).toBe(ROUTER)
+    expect(call.value).toBe(7n)
+    expect(call.args).toEqual([plan.unlockData, 99n])
+  })
+
+  test('a plan with no native value sends none', () => {
+    const plan = new MarginPlanner({ marginRouter: ROUTER })
+      .setAccount(0n)
+      .assertHealth(ADAPTER, LONG_MARKET, 1n)
+      .finalize()
+    expect(executeCall({ ...plan, deadline: 99n }).value).toBeUndefined()
+  })
+
+  test('rejects a missing or negative value and a malformed router', () => {
+    const plan = { marginRouter: ROUTER, unlockData: '0x1234' as const, deadline: 99n }
+    expect(() => executeCall({ ...plan, value: undefined as unknown as bigint })).toThrow(MarginSdkError)
+    expect(() => executeCall({ ...plan, value: -1n })).toThrow(MarginSdkError)
+    expect(() => executeCall({ ...plan, value: 0n, marginRouter: '0x1234' as Address })).toThrow(MarginSdkError)
   })
 })
 

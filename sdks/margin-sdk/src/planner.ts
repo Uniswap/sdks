@@ -21,9 +21,11 @@ function validateRecipient(to: Address, action: string): void {
 
 /**
  * Builds the `unlockData` for `MarginRouter.execute`: an ordered plan of v4 routing and margin
- * actions run atomically in one PoolManager unlock. `finalize()` produces
- * `abi.encode(bytes actions, bytes[] params)` where `actions` is the packed opcode string and
- * `params[i]` is the ABI-encoded parameters for `actions[i]`.
+ * actions run atomically in one PoolManager unlock. `finalize()` returns a {@link FinalizedPlan}:
+ * the `unlockData` (`abi.encode(bytes actions, bytes[] params)`, where `actions` is the packed opcode
+ * string and `params[i]` is the ABI-encoded parameters for `actions[i]`), bound to the router and
+ * the native value the residual check assumed. Pass it to `executeCall` whole, so the plan runs on
+ * that router with exactly that value.
  *
  * `execute` does no entry validation — the plan carries exactly the guardrails it encodes:
  * 1. Open each account-scoped section with {@link setAccount} (enforced by `finalize`).
@@ -46,8 +48,9 @@ function validateRecipient(to: Address, action: string): void {
 export class MarginPlanner {
   readonly actions: PlanAction[] = []
   readonly params: Hex[] = []
-  private readonly marginRouter?: Address
+  private readonly marginRouter: Address
   private readonly weth9?: Address
+  private readonly nativeValue: bigint
   /**
    * Currencies the plan has sent to the router and not yet drained, keyed by lowercase address.
    * `delta` is true while every deposit of the currency was an `OPEN_DELTA` borrow or withdrawal,
@@ -55,11 +58,9 @@ export class MarginPlanner {
    */
   private readonly routerHeld = new Map<string, { currency: Address; delta: boolean; source: string }>()
 
-  constructor(options: MarginPlannerOptions = {}) {
-    if (options.marginRouter !== undefined) {
-      validateAddress(options.marginRouter, 'marginRouter')
-      this.marginRouter = options.marginRouter
-    }
+  constructor(options: MarginPlannerOptions) {
+    validateAddress(options?.marginRouter, 'marginRouter')
+    this.marginRouter = options.marginRouter
     if (options.weth9 !== undefined) {
       validateAddress(options.weth9, 'weth9')
       this.weth9 = options.weth9
@@ -71,6 +72,7 @@ export class MarginPlanner {
       // execute is payable and refunds nothing: value sent with the call sits on the router
       if (options.nativeValue > 0n) this.hold(zeroAddress, false, 'MSG_VALUE')
     }
+    this.nativeValue = options.nativeValue ?? 0n
   }
 
   /**
@@ -187,6 +189,7 @@ export class MarginPlanner {
     if (p.maxIn <= 0n) {
       throw new MarginSdkError('SLIPPAGE_BOUND_REQUIRED', 'ROUTE_SWAP maxIn caps the flash-take and must be non-zero')
     }
+    this.touchDelta(p.input)
     return this.add(MarginAction.ROUTE_SWAP, [p.universalRouter, p.input, p.maxIn, p.commands, p.inputs])
   }
 
@@ -211,6 +214,7 @@ export class MarginPlanner {
     minHopPriceX36?: bigint
     hookData?: Hex
   }): this {
+    this.touchDelta(p.poolKey.currency0, p.poolKey.currency1)
     return this.add(V4RouterAction.SWAP_EXACT_IN_SINGLE, [
       {
         poolKey: p.poolKey,
@@ -231,6 +235,7 @@ export class MarginPlanner {
     minHopPriceX36?: bigint
     hookData?: Hex
   }): this {
+    this.touchDelta(p.poolKey.currency0, p.poolKey.currency1)
     return this.add(V4RouterAction.SWAP_EXACT_OUT_SINGLE, [
       {
         poolKey: p.poolKey,
@@ -251,6 +256,7 @@ export class MarginPlanner {
     /** Per-hop price bounds; defaults to a zero (disabled) entry per hop. */
     minHopPriceX36?: bigint[]
   }): this {
+    this.touchDelta(p.currencyIn, ...p.path.map((hop) => hop.intermediateCurrency))
     return this.add(V4RouterAction.SWAP_EXACT_IN, [
       {
         currencyIn: p.currencyIn,
@@ -269,6 +275,7 @@ export class MarginPlanner {
     amountInMaximum: bigint
     minHopPriceX36?: bigint[]
   }): this {
+    this.touchDelta(p.currencyOut, ...p.path.map((hop) => hop.intermediateCurrency))
     return this.add(V4RouterAction.SWAP_EXACT_OUT, [
       {
         currencyOut: p.currencyOut,
@@ -280,37 +287,47 @@ export class MarginPlanner {
     ])
   }
 
-  /** Pays `amount` of `currency` into the PoolManager (0 == `OPEN_DELTA` full debt). */
+  /**
+   * Pays `amount` of `currency` into the PoolManager (0 == `OPEN_DELTA` full debt). The router
+   * paying exactly the open delta drains an `OPEN_DELTA` borrow or withdrawal to the router only
+   * when no swap, settle or take in that currency ran between the two: anything that moves the open
+   * delta in between makes the settle pay a different amount than the deposit delivered.
+   */
   settle(currency: Address, amount: bigint, payerIsUser: boolean): this {
     // the router paying exactly the open delta consumes exactly what an OPEN_DELTA borrow or
     // withdrawal sent it; any fixed amount may leave a remainder, so it does not count as drained
-    if (!payerIsUser && amount === OPEN_DELTA) {
-      const held = this.routerHeld.get(currency.toLowerCase())
-      if (held?.delta) this.drain(currency)
+    if (!payerIsUser && amount === OPEN_DELTA && this.routerHeld.get(currency.toLowerCase())?.delta) {
+      this.drain(currency)
+    } else {
+      this.touchDelta(currency)
     }
     return this.add(V4RouterAction.SETTLE, [currency, amount, payerIsUser])
   }
 
   /** Settles the full open debt in `currency`, reverting if it exceeds `maxAmount`. */
   settleAll(currency: Address, maxAmount: bigint): this {
+    this.touchDelta(currency)
     return this.add(V4RouterAction.SETTLE_ALL, [currency, maxAmount])
   }
 
   /** Takes `amount` of `currency` from the PoolManager to `recipient` (0 == full credit). */
   take(currency: Address, recipient: Address, amount: bigint): this {
     validateRecipient(recipient, 'TAKE')
+    this.touchDelta(currency)
     if (this.isRouterLevelRecipient(recipient)) this.hold(currency, false, 'TAKE')
     return this.add(V4RouterAction.TAKE, [currency, recipient, amount])
   }
 
   /** Takes the full open credit in `currency`, reverting if it is below `minAmount`. */
   takeAll(currency: Address, minAmount: bigint): this {
+    this.touchDelta(currency)
     return this.add(V4RouterAction.TAKE_ALL, [currency, minAmount])
   }
 
   /** Takes `bips` (out of 10_000) of the full credit in `currency` to `recipient`. */
   takePortion(currency: Address, recipient: Address, bips: bigint): this {
     validateRecipient(recipient, 'TAKE_PORTION')
+    this.touchDelta(currency)
     if (this.isRouterLevelRecipient(recipient)) this.hold(currency, false, 'TAKE_PORTION')
     return this.add(V4RouterAction.TAKE_PORTION, [currency, recipient, bips])
   }
@@ -376,6 +393,17 @@ export class MarginPlanner {
     this.routerHeld.set(key, { currency, delta: delta && held === undefined, source: held?.source ?? source })
   }
 
+  /**
+   * Records that an action moved the open pool delta in each currency, so a held `OPEN_DELTA`
+   * deposit in it is no longer exactly what a later `OPEN_DELTA` settle pays.
+   */
+  private touchDelta(...currencies: Address[]): void {
+    for (const currency of currencies) {
+      const held = this.routerHeld.get(currency.toLowerCase())
+      if (held) held.delta = false
+    }
+  }
+
   /** Records that the router's balance of `currency` has been drained. */
   private drain(currency: Address): void {
     this.routerHeld.delete(currency.toLowerCase())
@@ -383,30 +411,30 @@ export class MarginPlanner {
 
   /** Whether a router-level recipient (`TAKE`, `SWEEP`) is the router itself. */
   private isRouterLevelRecipient(to: Address): boolean {
-    return (
-      isAddressEqual(to, ADDRESS_THIS) || (this.marginRouter !== undefined && isAddressEqual(to, this.marginRouter))
-    )
+    return isAddressEqual(to, ADDRESS_THIS) || isAddressEqual(to, this.marginRouter)
   }
 
   /**
-   * An account fund-out goes to the owner or the router. Without `marginRouter` the planner cannot
-   * tell which, so it assumes the router: the safe reading, since a sweep of an empty balance is a
-   * no-op onchain.
+   * An account fund-out goes to the owner or the router (the account rejects anyone else). The plan
+   * is bound to `marginRouter` (see {@link finalize}), so on the router it runs on any recipient that
+   * is not this router is the owner: a different router is not the account's manager and reverts
+   * `ReceiverNotAllowed`.
    */
   private trackAccountFundOut(currency: Address, amount: bigint, to: Address, source: string): void {
-    if (this.marginRouter !== undefined && !isAddressEqual(to, this.marginRouter)) return
+    if (!isAddressEqual(to, this.marginRouter)) return
     this.hold(currency, amount === OPEN_DELTA, source)
   }
 
   /**
-   * Encodes the plan as `execute` `unlockData`: `abi.encode(bytes actions, bytes[] params)`.
-   * Rejects empty plans, plans that run an account-scoped action before any `SET_ACCOUNT` (which
+   * Encodes the plan as `execute` `unlockData` (`abi.encode(bytes actions, bytes[] params)`) and binds
+   * it to the router and native value the residual check assumed: pass the result to `executeCall`
+   * whole rather than re-entering either. Rejects empty plans, plans that run an account-scoped action before any `SET_ACCOUNT` (which
    * would revert `NoActiveAccount` onchain), and plans that leave a currency on the router: any
    * balance left there after `execute` is claimable by the next caller. Drain each currency with
    * {@link sweep} (or consume it with `pullToAccount(currency, CONTRACT_BALANCE, false)` or a
    * delta-for-delta `settle`), or pass `allowRouterResidual` when a later transaction will.
    */
-  finalize(options: FinalizeOptions = {}): Hex {
+  finalize(options: FinalizeOptions = {}): FinalizedPlan {
     if (this.actions.length === 0) {
       throw new MarginSdkError('INVALID_PLAN', 'cannot finalize an empty plan')
     }
@@ -421,21 +449,19 @@ export class MarginPlanner {
       }
     }
     if (!options.allowRouterResidual && this.routerHeld.size > 0) {
-      const held = [...this.routerHeld.values()]
-      const list = held.map((h) => `${h.currency} (from ${h.source})`).join(', ')
-      const hint =
-        this.marginRouter === undefined && held.some((h) => h.source.startsWith('ACCOUNT_'))
-          ? ' Account fund-outs count as router-bound unless the planner knows the router: construct it with ' +
-            '{ marginRouter } if the recipient is the owner.'
-          : ''
+      const list = [...this.routerHeld.values()].map((h) => `${h.currency} (from ${h.source})`).join(', ')
       throw new MarginSdkError(
         'ROUTER_RESIDUAL',
         `the plan leaves ${list} on the router, where the next caller can claim it. Terminate with ` +
-          `sweep(currency, MSG_SENDER) for each.${hint}`
+          `sweep(currency, MSG_SENDER) for each.`
       )
     }
     const packedActions = concatHex(this.actions.map((a) => numberToHex(a, { size: 1 })))
-    return encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], [packedActions, this.params])
+    return {
+      marginRouter: this.marginRouter,
+      unlockData: encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], [packedActions, this.params]),
+      value: this.nativeValue,
+    }
   }
 }
 
@@ -443,18 +469,33 @@ export class MarginPlanner {
 export interface MarginPlannerOptions {
   /**
    * The MarginRouter the plan will run on. Lets the planner tell an account fund-out to the owner
-   * (which leaves nothing on the router) from one to the router (which must be swept). Without it,
-   * every account fund-out is treated as router-bound.
+   * (which leaves nothing on the router) from one to the router (which must be swept). `finalize`
+   * binds the plan to it, so `executeCall` sends the plan to this router and no other.
    */
-  marginRouter?: Address
+  marginRouter: Address
   /** The router's WETH9, so `wrap`/`unwrap` can track the currency they convert. Required by both. */
   weth9?: Address
   /**
-   * The native value `executeCall` will send with this plan. `execute` is payable and refunds
-   * nothing, so a positive value counts as native ETH on the router until a `wrap(CONTRACT_BALANCE)`,
-   * a `sweep(zeroAddress, ...)`, or a native pull consumes it.
+   * The native value to send with this plan (default 0). `finalize` returns it as the plan's `value`,
+   * which `executeCall` sends. `execute` is payable and refunds nothing, so a positive value counts as
+   * native ETH on the router until a `wrap(CONTRACT_BALANCE)`, a `sweep(zeroAddress, ...)`, or a
+   * native pull consumes it.
    */
   nativeValue?: bigint
+}
+
+/**
+ * A finalized `execute` plan: the `unlockData` together with the router and native value the
+ * router-residual check assumed. Spread it into `executeCall` (`executeCall({ ...plan, deadline })`)
+ * so neither can drift from what was checked.
+ */
+export interface FinalizedPlan {
+  /** The MarginRouter the plan was checked against and must run on. */
+  marginRouter: Address
+  /** `abi.encode(bytes actions, bytes[] params)`, the `execute` argument. */
+  unlockData: Hex
+  /** The native value to send with `execute` (the planner's `nativeValue`, 0 when none). */
+  value: bigint
 }
 
 /** Options for {@link MarginPlanner.finalize}. */
@@ -473,6 +514,8 @@ export interface FinalizeOptions {
 
 /** Parameters for {@link withdrawCollateralPlan}. */
 export interface WithdrawCollateralPlanParams {
+  /** The MarginRouter the plan runs on (the account's manager). */
+  marginRouter: Address
   /** The lending adapter the position was opened with. */
   adapter: Address
   /** The (collateral, debt) pair to withdraw from. */
@@ -512,7 +555,7 @@ export interface WithdrawCollateralPlanParams {
  * `IMarginAccount.withdrawCollateral` primitive into a minimal `execute` plan and closes the three
  * footguns of hand-rolling it: the non-sentinel recipient, the explicit amount, and the mandatory
  * health bound. It ends with a `SWEEP` of the collateral to the caller so nothing can be left on
- * the router (a no-op when the owner received it directly). Pass the result to `executeCall`.
+ * the router (a no-op when the owner received it directly). Spread the result into `executeCall`.
  *
  * To exit as native ETH from a WETH-collateral market, build the plan with
  * `new MarginPlanner({ marginRouter, weth9 })`: withdraw to the router, `unwrap(CONTRACT_BALANCE)`,
@@ -521,17 +564,18 @@ export interface WithdrawCollateralPlanParams {
  * @example
  * ```ts
  * const position = await getPosition(client, { adapter, account, market })
- * const unlockData = withdrawCollateralPlan({
+ * const plan = withdrawCollateralPlan({
+ *   marginRouter,
  *   adapter,
  *   market,
  *   amount: position.collateralAmount / 4n,
  *   to: owner,
  *   maxLtvAfter: (position.maxLtv * 80n) / 100n, // keep 20% headroom under liquidation
  * })
- * await walletClient.writeContract(executeCall({ marginRouter, unlockData, deadline }))
+ * await walletClient.writeContract(executeCall({ ...plan, deadline }))
  * ```
  */
-export function withdrawCollateralPlan(params: WithdrawCollateralPlanParams): Hex {
+export function withdrawCollateralPlan(params: WithdrawCollateralPlanParams): FinalizedPlan {
   validateMarket(params.market)
   if (params.amount <= 0n) {
     throw new MarginSdkError(
@@ -553,7 +597,7 @@ export function withdrawCollateralPlan(params: WithdrawCollateralPlanParams): He
       `maxLtvAfter must sit strictly below 100% (1e18) to be able to bind, got ${params.maxLtvAfter}`
     )
   }
-  return new MarginPlanner()
+  return new MarginPlanner({ marginRouter: params.marginRouter })
     .setAccount(params.subId ?? 0n)
     .withdrawCollateral(params.adapter, params.market, params.amount, params.to)
     .assertHealth(params.adapter, params.market, params.maxLtvAfter)

@@ -17,6 +17,7 @@ import { FULL_CLOSE, MAX_UINT128, MAX_UINT48, WAD } from './constants.js'
 import { MarginSdkError } from './errors.js'
 import { validateAddress, validateMarket, validateUint256 } from './market.js'
 import { toUint128 } from './math.js'
+import { type FinalizedPlan } from './planner.js'
 import { type AddCollateralParams, type DecreaseParams, type IncreaseParams, type Market } from './types.js'
 
 // A Unix-seconds deadline beyond this is almost certainly a milliseconds value (Date.now()),
@@ -655,20 +656,29 @@ export function encodeExecute(unlockData: Hex, deadline: bigint): Hex {
   return encodeFunctionData({ abi: MARGIN_ROUTER_ABI, functionName: 'execute', args: [unlockData, deadline] })
 }
 
-/** `execute` write descriptor. `value` carries native ETH for plans that `WRAP`. */
-export function executeCall(p: {
-  marginRouter: Address
-  unlockData: Hex
-  deadline: bigint
-  value?: bigint
-}): ContractWrite<typeof MARGIN_ROUTER_ABI, 'execute'> {
+/**
+ * `execute` write descriptor for a finalized plan: spread the {@link FinalizedPlan} that
+ * `MarginPlanner.finalize` (or `withdrawCollateralPlan`) returned, `executeCall({ ...plan, deadline })`.
+ * The call goes to the router the plan's residual check assumed and carries exactly the native value
+ * it declared, so neither can drift from what was checked. A zero `value` sends no ETH.
+ */
+export function executeCall(
+  p: FinalizedPlan & { deadline: bigint }
+): ContractWrite<typeof MARGIN_ROUTER_ABI, 'execute'> {
   validateDeadline(p.deadline)
+  validateAddress(p.marginRouter, 'marginRouter')
+  if (typeof p.value !== 'bigint' || p.value < 0n) {
+    throw new MarginSdkError(
+      'INVALID_AMOUNT',
+      `value must be the plan's non-negative native value (spread the finalized plan), got ${String(p.value)}`
+    )
+  }
   return {
     address: p.marginRouter,
     abi: MARGIN_ROUTER_ABI,
     functionName: 'execute',
     args: [p.unlockData, p.deadline],
-    value: p.value,
+    value: p.value === 0n ? undefined : p.value,
   }
 }
 

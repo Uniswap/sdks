@@ -140,7 +140,7 @@ async function writeDirectly(): Promise<void> {
   await walletClient.writeContract(increasePositionCall({ marginRouter: router, params: increase }))
   await walletClient.writeContract(decreasePositionCall({ marginRouter: router, params: decrease }))
   await walletClient.writeContract(addCollateralCall({ marginRouter: router, params: addCollateral }))
-  await walletClient.writeContract(executeCall({ marginRouter: router, unlockData, deadline: 1n }))
+  await walletClient.writeContract(executeCall({ marginRouter: router, unlockData, deadline: 1n, value: 0n }))
   await walletClient.writeContract(accountBorrowCall({ account: marginAccount, params: borrow }))
   await walletClient.writeContract(permit2ApproveCall({ permit2: router, token: router, spender: router, amount: 1n }))
 }
@@ -169,8 +169,10 @@ function negatives(): void {
   const withValue: typeof borrowCall = { ...borrowCall, value: 1n }
   // @ts-expect-error the account ABI has no increasePosition
   const wrongName: typeof borrowCall = { ...borrowCall, functionName: 'increasePosition' }
+  // @ts-expect-error a plan's native value is part of the finalized plan, so it cannot be left out
+  executeCall({ marginRouter: router, unlockData, deadline: 1n })
   const wrongArgs: ReturnType<typeof executeCall> = {
-    ...executeCall({ marginRouter: router, unlockData, deadline: 1n }),
+    ...executeCall({ marginRouter: router, unlockData, deadline: 1n, value: 0n }),
     // @ts-expect-error execute takes (bytes, uint256)
     args: [unlockData],
   }

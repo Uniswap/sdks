@@ -91,10 +91,7 @@ export async function run(ctx: Ctx): Promise<void> {
     .assertHealth(adapter, market, impliedLtv(leverage) + parseUnits('0.05', 18))
     .finalize()
 
-  const openReceipt = await send(
-    ctx,
-    executeCall({ marginRouter: router, unlockData: openPlan, deadline: await deadline(ctx) })
-  )
+  const openReceipt = await send(ctx, executeCall({ ...openPlan, deadline: await deadline(ctx) }))
   // execute plans emit account-level events plus a PositionUpdated snapshot per position mutation
   // (the curated-only Position* events do not fire) — decode with the SDK ABIs.
   const accountEvents = parseEventLogs({ abi: MARGIN_ACCOUNT_ABI, logs: openReceipt.logs })
@@ -129,10 +126,7 @@ export async function run(ctx: Ctx): Promise<void> {
     .assertHealth(adapter, market, position.currentLtv + parseUnits('0.01', 18))
     .finalize()
   const debtBefore = position.debtAmount
-  const repayReceipt = await send(
-    ctx,
-    executeCall({ marginRouter: router, unlockData: repayPlan, deadline: await deadline(ctx) })
-  )
+  const repayReceipt = await send(ctx, executeCall({ ...repayPlan, deadline: await deadline(ctx) }))
   const repaid = parseEventLogs({ abi: MARGIN_ACCOUNT_ABI, logs: repayReceipt.logs, eventName: 'Repaid' })
   assert(
     repaid.length === 1 && (repaid[0].args as { amount: bigint }).amount === repay,

@@ -297,7 +297,8 @@ import { executeCall, getPosition, withdrawCollateralPlan } from '@uniswap/margi
 
 const position = await getPosition(publicClient, { adapter, account: marginAccount, market })
 
-const unlockData = withdrawCollateralPlan({
+const plan = withdrawCollateralPlan({
+  marginRouter: addresses.marginRouter,
   adapter,
   market,
   amount: position.collateralAmount / 4n, // explicit — read live, never a sentinel
@@ -305,7 +306,7 @@ const unlockData = withdrawCollateralPlan({
   maxLtvAfter: (position.maxLtv * 80n) / 100n, // mandatory: keep 20% headroom
 })
 
-const call = executeCall({ marginRouter: addresses.marginRouter, unlockData, deadline })
+const call = executeCall({ ...plan, deadline })
 ```
 
 Four things the helper enforces that a hand-rolled plan does not:
@@ -455,14 +456,15 @@ between sub-accounts, repay from the wallet). `MarginPlanner` builds and validat
 import { MarginPlanner, OPEN_DELTA, MSG_SENDER, executeCall } from '@uniswap/margin-sdk'
 
 // Repay 500 USDC of debt straight from the caller's wallet (no swap, no withdraw):
-const unlockData = new MarginPlanner({ marginRouter: addresses.marginRouter })
+const plan = new MarginPlanner({ marginRouter: addresses.marginRouter })
   .setAccount(0n) // bind the caller's sub-account 0 (always caller-derived)
   .pullToAccount(USDC, parseUnits('500', 6), true) // pull via Permit2
   .repay(adapter, market, parseUnits('500', 6))
   .assertHealth(adapter, market, parseUnits('0.8', 18)) // opt-in health guard
   .finalize()
 
-const call = executeCall({ marginRouter: addresses.marginRouter, unlockData, deadline })
+// spread the finalized plan: it carries the router and native value the checks below assumed
+const call = executeCall({ ...plan, deadline })
 ```
 
 `execute` performs **no entry validation** — the plan carries exactly the guardrails it encodes.
@@ -475,13 +477,16 @@ are claimable by the next caller). The planner enforces the structural rules it 
 - `finalize()` throws `ROUTER_RESIDUAL` while any currency the plan sent to the router (a borrow or
   withdrawal to the router, a `take` to `ADDRESS_THIS`, a `wrap` or `unwrap`, native value sent
   with the call) has not been drained by a `sweep`, a `pullToAccount(currency, CONTRACT_BALANCE,
-false)`, or an `OPEN_DELTA` settle of a single `OPEN_DELTA` deposit. Constructor options:
-  `{ marginRouter }` so fund-outs to the owner are not counted (without it, every account fund-out
-  is treated as router-bound); `{ weth9 }`, which `wrap` and `unwrap` require; and
-  `{ nativeValue }`, the value `executeCall` will send, since `execute` refunds nothing.
+false)`, or an `OPEN_DELTA` settle of a single `OPEN_DELTA` deposit with no swap, settle or take in
+  that currency in between. Constructor options: `{ marginRouter }` (required), the router the plan
+  runs on, so fund-outs to the owner are not counted; `{ weth9 }`, which `wrap` and `unwrap`
+  require; and `{ nativeValue }`, since `execute` refunds nothing.
   `finalize({ allowRouterResidual: true })` opts out for a plan whose residual a later call in the
   same transaction drains. The check cannot see inside a `routeSwap` route or a raw `addAction`: a
   route must deliver its output to the account.
+- `finalize()` returns `{ marginRouter, unlockData, value }`. Spread it into `executeCall` so the
+  call goes to the router the check assumed and sends exactly the declared `nativeValue`; neither
+  can be re-entered by hand and drift.
 
 > ⚠️ **Signing an `execute` plan is equivalent to handing over the sub-account.** A malicious plan
 > can borrow to the market maximum and direct everything to an arbitrary address with no token

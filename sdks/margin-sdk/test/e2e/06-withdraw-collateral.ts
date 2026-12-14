@@ -99,8 +99,8 @@ export async function run(ctx: Ctx): Promise<void> {
   await send(
     ctx,
     executeCall({
-      marginRouter: router,
-      unlockData: withdrawCollateralPlan({
+      ...withdrawCollateralPlan({
+        marginRouter: router,
         adapter,
         market,
         amount: slice,
@@ -128,8 +128,8 @@ export async function run(ctx: Ctx): Promise<void> {
     await send(
       ctx,
       executeCall({
-        marginRouter: router,
-        unlockData: withdrawCollateralPlan({
+        ...withdrawCollateralPlan({
+          marginRouter: router,
           adapter,
           market,
           amount: (after.collateralAmount * 90n) / 100n,
@@ -148,7 +148,15 @@ export async function run(ctx: Ctx): Promise<void> {
   // The SDK refuses to build the unbounded version at all, so it can never reach the chain.
   let rejectedZeroBound = false
   try {
-    withdrawCollateralPlan({ adapter, market, amount: slice, to: deployer, maxLtvAfter: 0n, subId: SUB_ID })
+    withdrawCollateralPlan({
+      marginRouter: router,
+      adapter,
+      market,
+      amount: slice,
+      to: deployer,
+      maxLtvAfter: 0n,
+      subId: SUB_ID,
+    })
   } catch (error) {
     rejectedZeroBound = isMarginSdkError(error)
   }
@@ -159,6 +167,7 @@ export async function run(ctx: Ctx): Promise<void> {
   let rejectedSentinel = false
   try {
     withdrawCollateralPlan({
+      marginRouter: router,
       adapter,
       market,
       amount: slice,
@@ -186,10 +195,7 @@ export async function run(ctx: Ctx): Promise<void> {
     .sweep(zeroAddress, MSG_SENDER) // router-level sweep DOES resolve the sentinel
     .finalize()
 
-  const nativeReceipt = await send(
-    ctx,
-    executeCall({ marginRouter: router, unlockData: nativeExit, deadline: await deadline(ctx) })
-  )
+  const nativeReceipt = await send(ctx, executeCall({ ...nativeExit, deadline: await deadline(ctx) }))
   const gasSpent = nativeReceipt.gasUsed * nativeReceipt.effectiveGasPrice
   const ethReceived = (await ctx.publicClient.getBalance({ address: deployer })) - ethBefore + gasSpent
   assert(ethReceived === nativeSlice, `owner received the collateral as native ETH (${fmt(ethReceived, 18, 'ETH')})`)
