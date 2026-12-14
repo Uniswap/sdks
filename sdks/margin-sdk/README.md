@@ -71,7 +71,7 @@ const walletClient = createWalletClient({ chain: mainnet, transport: custom(wind
 // The wallet signs every transaction and owns the MarginAccount.
 const [owner] = await walletClient.requestAddresses()
 // A per-call parameter: a Universal Router the margin router supports (see Deployments).
-const universalRouter = '0x000000006783f81d94E13BbC0A0b530d97E02913'
+const universalRouter = '0x00000000658BB5363E5Fba7cA0b86AF6557B50cB'
 
 const WETH = addresses.weth9
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
@@ -592,9 +592,10 @@ the margin router's own PoolManager unlock, the way the margin router calls it. 
 table calls `executeNested`, so it needs Universal Router 2.3.0 or later; the earlier unlock-aware
 build (universal-router #491, e.g. mainnet `0x58c7d013Ffa6e77b89282Fd7A64E12a4583A16AA`) has no
 `executeNested` and does not work with it. Route-level `RESOLVE` (`resolveAmountOut`,
-`prependResolve`) also needs 2.3.0. Until the official 2.3.0 release is deployed, a temporary,
-unaudited 2.3.0 build (universal-router `f9b7af8`) for testing sits at
-`0x000000006783f81d94E13BbC0A0b530d97E02913` on all four chains.
+`prependResolve`) also needs 2.3.0. The official, audited 2.3.0 release (universal-router tag
+`2.3.0`, commit `2fc038e`) is deployed at `0x00000000658BB5363E5Fba7cA0b86AF6557B50cB` on all four chains. The
+earlier temporary, unaudited 2.3.0 build at `0x000000006783f81d94E13BbC0A0b530d97E02913` is superseded; do not
+route new positions through it.
 
 The SDK's ABIs, selectors, and account derivation are test-anchored against this live deployment
 (see `src/*.test.ts`). The ABI bindings are pinned to v4-periphery `main` `b7cab4b2`. The
@@ -630,8 +631,8 @@ Beyond the unit suite (`bun test`), three gates validate what unit tests structu
   silent-wrong-calldata risk of a contract field reorder. When the contracts move, re-pin with
   `bun scripts/generate-abis.ts --update-pin` against the new checkout.
 - **`bun run test:fork`**: the end-to-end suite ([`test/e2e/`](./test/e2e)) against an anvil mainnet fork (see below).
-  Not part of `test`: it needs foundry. The flows route through the live temporary Universal Router
-  2.3.0 (`0x000000006783f81d94E13BbC0A0b530d97E02913`) when the fork has it; set
+  Not part of `test`: it needs foundry. The flows route through the live official Universal Router
+  2.3.0 (`0x00000000658BB5363E5Fba7cA0b86AF6557B50cB`) when the fork has it; set
   `MARGIN_DEMO_UNIVERSAL_ROUTER` to another compatible deployment, or to `deploy` to deploy the
   Universal Router a v4-periphery build pins (`V4_PERIPHERY_PATH`, default `~/dev/v4-periphery`). It skips cleanly when neither
   `FORK_URL` nor `MARGIN_DEMO_RPC` is set. The `margin-sdk-fork-tests` CI workflow runs it on every

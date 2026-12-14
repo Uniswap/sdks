@@ -32,7 +32,7 @@ const walletClient = createWalletClient({ chain: mainnet, transport: custom(wind
 // The wallet signs every transaction and owns the MarginAccount.
 const [owner] = await walletClient.requestAddresses()
 // A per-call parameter: a Universal Router the margin router supports (see Deployments).
-const universalRouter = '0x000000006783f81d94E13BbC0A0b530d97E02913'
+const universalRouter = '0x00000000658BB5363E5Fba7cA0b86AF6557B50cB'
 
 const WETH = addresses.weth9
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
