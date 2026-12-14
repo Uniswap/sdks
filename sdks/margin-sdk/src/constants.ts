@@ -19,6 +19,13 @@ export const MAX_UINT48 = (1n << 48n) - 1n
 export const FULL_CLOSE = MAX_UINT256
 
 /**
+ * Explicit opt-out for an increase's `maxLtvAfter`: zero, which `ASSERT_HEALTH` treats as "skip".
+ * The field is required so the onchain bound is never dropped by omission; pass this only when the
+ * venue's own borrow limit and the `maxDebtIn` swap cap are the bounds you intend.
+ */
+export const NO_LTV_BOUND = 0n
+
+/**
  * v4 periphery `ActionConstants.OPEN_DELTA`: an encoded `0` amount that resolves to the full open
  * balance/delta for the action. NOT honored by `PULL_TO_ACCOUNT`, where an encoded `0` reverts.
  */

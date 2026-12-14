@@ -89,11 +89,14 @@ export interface IncreaseParams {
   /** The per-command ABI-encoded inputs for `routeCommands`. */
   routeInputs: Hex[]
   /**
-   * Optional resulting-LTV bound (WAD, 1e18 == 100%), asserted after the position settles. Zero
-   * (default) skips the check; a supplied bound must sit strictly below 1e18
-   * (`IneffectiveLtvBound` otherwise).
+   * Resulting-LTV bound (WAD, 1e18 == 100%), asserted after the position settles against the
+   * account's whole position. **Required**: take it from `sizeIncrease` / `sizeIncreaseForLeverageCap`
+   * (or `selectMarket`'s quote), and on a top-up pass the live position as `existing` so it covers
+   * the combined position. It must sit strictly below 1e18 (`IneffectiveLtvBound` otherwise). Pass
+   * {@link NO_LTV_BOUND} to skip the check deliberately: the venue's borrow limit and `maxDebtIn` still
+   * bind, but nothing bounds the oracle/pool divergence on the fill.
    */
-  maxLtvAfter?: bigint
+  maxLtvAfter: bigint
   /** Sub-account index; (caller, subId) determines the MarginAccount. Default 0. */
   subId?: bigint
   /** Unix timestamp after which the call reverts `DeadlinePassed`. */

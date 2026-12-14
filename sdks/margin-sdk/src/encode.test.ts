@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Address, decodeFunctionData, toFunctionSelector } from 'viem'
 
 import { MARGIN_ACCOUNT_ABI, MARGIN_ROUTER_ABI } from './abis.js'
-import { ADDRESS_THIS, CONTRACT_BALANCE, FULL_CLOSE, MSG_SENDER, WAD } from './constants.js'
+import { ADDRESS_THIS, CONTRACT_BALANCE, FULL_CLOSE, MSG_SENDER, NO_LTV_BOUND, WAD } from './constants.js'
 import {
   accountBorrowCall,
   accountRepayCall,
@@ -58,6 +58,7 @@ const BASE_INCREASE: IncreaseParams = {
   maxDebtIn: 10_000n * 10n ** 6n,
   ...ROUTE,
   routeInputs: [...ROUTE.routeInputs],
+  maxLtvAfter: NO_LTV_BOUND,
   deadline: 1n,
 }
 
@@ -136,6 +137,20 @@ describe('encodeIncreasePosition', () => {
   test('rejects an empty route', () => {
     expect(() => encodeIncreasePosition({ ...BASE_INCREASE, routeCommands: '0x' })).toThrow(MarginSdkError)
     expect(() => encodeIncreasePosition({ ...BASE_INCREASE, routeInputs: [] })).toThrow(MarginSdkError)
+  })
+
+  test('requires maxLtvAfter on an increase, with NO_LTV_BOUND as the explicit opt-out', () => {
+    const { maxLtvAfter: _omitted, ...withoutBound } = BASE_INCREASE
+    expectCode(() => encodeIncreasePosition(withoutBound as IncreaseParams), 'LTV_BOUND_REQUIRED')
+    expectCode(
+      () => increasePositionCall({ marginRouter: ROUTER, params: withoutBound as IncreaseParams }),
+      'LTV_BOUND_REQUIRED'
+    )
+    const { args } = decodeFunctionData({
+      abi: MARGIN_ROUTER_ABI,
+      data: encodeIncreasePosition({ ...BASE_INCREASE, maxLtvAfter: NO_LTV_BOUND }),
+    })
+    expect((args as readonly [{ maxLtvAfter: bigint }])[0].maxLtvAfter).toBe(0n)
   })
 
   test('rejects an unbindable maxLtvAfter (IneffectiveLtvBound mirror)', () => {

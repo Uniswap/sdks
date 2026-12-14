@@ -158,9 +158,15 @@ function normalizeIncrease(params: IncreaseParams, isNative: boolean): IncreaseA
   if (params.maxDebtIn <= 0n) {
     throw new MarginSdkError('SLIPPAGE_BOUND_REQUIRED', 'maxDebtIn is the binding slippage cap and must be non-zero')
   }
-  validateUint256(params.maxLtvAfter ?? 0n, 'maxLtvAfter')
+  if (params.maxLtvAfter === undefined) {
+    throw new MarginSdkError(
+      'LTV_BOUND_REQUIRED',
+      'maxLtvAfter is required on an increase (take it from sizeIncrease); pass NO_LTV_BOUND to skip the check deliberately'
+    )
+  }
+  validateUint256(params.maxLtvAfter, 'maxLtvAfter')
   validateUint256(params.subId ?? 0n, 'subId')
-  validateLtvBound(params.maxLtvAfter ?? 0n, '')
+  validateLtvBound(params.maxLtvAfter, '')
   if (isNative && params.equity !== 0n) {
     throw new MarginSdkError(
       'INVALID_INPUT',
@@ -180,7 +186,7 @@ function normalizeIncrease(params: IncreaseParams, isNative: boolean): IncreaseA
     universalRouter: params.universalRouter,
     routeCommands: params.routeCommands,
     routeInputs: params.routeInputs,
-    maxLtvAfter: params.maxLtvAfter ?? 0n,
+    maxLtvAfter: params.maxLtvAfter,
     subId: params.subId ?? 0n,
     deadline: params.deadline,
   }

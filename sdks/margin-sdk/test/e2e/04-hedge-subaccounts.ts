@@ -15,6 +15,7 @@ import {
   increasePositionCall,
   parseLeverageX18,
   withSlippageUp,
+  impliedLtv,
 } from '../../src'
 
 import { type Ctx, withAnvil } from './lib/env'
@@ -69,6 +70,7 @@ export async function run(ctx: Ctx): Promise<void> {
         equity: longEquity,
         collateralToBuy: longBuy,
         maxDebtIn: longQuote.capped,
+        maxLtvAfter: impliedLtv(leverage) + parseUnits('0.05', 18),
         ...demoRoute(ctx, {
           input: longMarket.debt,
           output: longMarket.collateral,
@@ -101,6 +103,7 @@ export async function run(ctx: Ctx): Promise<void> {
         equity: shortEquity,
         collateralToBuy: shortBuyUsdc,
         maxDebtIn: shortQuote.capped,
+        maxLtvAfter: impliedLtv(leverage) + parseUnits('0.05', 18),
         ...demoRoute(ctx, {
           input: shortMarket.debt,
           output: shortMarket.collateral,

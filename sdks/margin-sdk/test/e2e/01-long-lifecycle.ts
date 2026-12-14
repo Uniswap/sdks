@@ -170,6 +170,8 @@ export async function run(ctx: Ctx): Promise<void> {
         equity: 0n,
         collateralToBuy: extraBuy,
         maxDebtIn: extraQuote.capped,
+        // a top-up is bounded against the whole position, so leave headroom under liquidation
+        maxLtvAfter: (position.maxLtv * 90n) / 100n,
         ...demoRoute(ctx, {
           input: market.debt,
           output: market.collateral,

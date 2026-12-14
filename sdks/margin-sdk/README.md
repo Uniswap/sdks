@@ -139,8 +139,9 @@ worst fill, padded by `oracleToleranceBps` (default 100, relative) for the oracl
 sizes for the worst fill instead, `equity * (L - 1) / (1 + L * slippage)`, and returns the matching
 `maxLtvAfter` (`impliedLtv(L)`): a fill that spends the whole `maxDebtIn` lands exactly at the
 target, a better fill lands below it (`leverageAtQuoteX18` at a perfect fill), and anything that
-would exceed it reverts. Pass `maxLtvAfter` through `increasePositionCall` so the ceiling is
-enforced onchain. The router checks it at the venue oracle while the swap fills at the pool, so pad
+would exceed it reverts. `maxLtvAfter` is required on every increase, so pass the sizer's value
+through `increasePositionCall` and the ceiling is enforced onchain; `NO_LTV_BOUND` skips the check
+deliberately, leaving only the venue's borrow limit and the `maxDebtIn` cap. The router checks it at the venue oracle while the swap fills at the pool, so pad
 the bound by the expected oracle/pool basis if an in-budget fill must never be rejected.
 
 **Topping up**: the router checks `maxLtvAfter` against the account's whole position, not the new
@@ -374,6 +375,7 @@ const params = {
   universalRouter,
   routeCommands: shortRoute.commands,
   routeInputs: shortRoute.inputs,
+  maxLtvAfter, // from sizeIncrease, sized with collateralDecimals: 6
   subId: 1n, // isolate from the long under subId 0
   deadline,
 }

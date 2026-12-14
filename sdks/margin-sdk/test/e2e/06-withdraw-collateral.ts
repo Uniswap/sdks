@@ -24,6 +24,7 @@ import {
   isMarginSdkError,
   parseLeverageX18,
   withdrawCollateralPlan,
+  impliedLtv,
 } from '../../src'
 
 import { type Ctx, withAnvil } from './lib/env'
@@ -63,6 +64,7 @@ async function open2xLong(ctx: Ctx, subId: bigint, equity: bigint): Promise<`0x$
         equity,
         collateralToBuy,
         maxDebtIn,
+        maxLtvAfter: impliedLtv(parseLeverageX18(2)) + parseUnits('0.05', 18),
         ...demoRoute(ctx, {
           input: market.debt,
           output: market.collateral,
