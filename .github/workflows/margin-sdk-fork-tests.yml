@@ -5,7 +5,7 @@ name: "Margin SDK Fork Tests"
 #
 # The deployed margin router calls the Universal Router's `executeNested`, so the e2e flows need a
 # Universal Router 2.3.0 or later (the #491 unlock-aware build has no `executeNested` and does not
-# work). By default they use the live temporary 2.3.0 deployment on the fork
+# work). By default they use the live official 2.3.0 deployment on the fork
 # (test/e2e/lib/env.ts); only when the fork lacks its code (or MARGIN_DEMO_UNIVERSAL_ROUTER=deploy)
 # do they deploy one from a v4-periphery build. That fallback build is what this job provides: it
 # clones v4-periphery at the commit the committed ABI bindings are pinned to and runs
