@@ -12,4 +12,4 @@ Initial pre-release of the margin trading SDK for the Uniswap v4 margin peripher
 - Accounts and reads: offchain MarginAccount derivation (`predictMarginAccountAddress`, `getMarginAccountAddress`) and venue-agnostic typed read descriptors.
 - Markets: discovery across every venue (`discoverAllMarkets`, which fails per venue and reports truncation) and selection (`selectMarket`, `quoteMarket`) that ranks markets by expected cost of carry and liquidation loss, with the venue rate curves behind it.
 
-Published as 0.0.x deliberately: the contracts (Uniswap/v4-periphery#563) are still in review, and the package graduates to 0.1.0 once the deployment is final.
+Published as 0.0.x deliberately: the margin contracts are merged to v4-periphery `main` (Uniswap/v4-periphery#563), but every routed swap runs through a temporary, unaudited Universal Router 2.3.0 build, and the package graduates to 0.1.0 once the official 2.3.0 release ships.

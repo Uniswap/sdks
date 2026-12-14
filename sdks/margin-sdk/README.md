@@ -169,11 +169,12 @@ market. Pass `weth9: addresses.weth9` to `buildV4ExactOutRoute` (or call
 Selling WETH pulls the cap with `PERMIT2_TRANSFER_FROM`, unwraps it, settles the swap from the
 Universal Router's own ETH and wraps the change back to the margin router with
 `WRAP_ETH(MSG_SENDER, CONTRACT_BALANCE)`; buying WETH takes the ETH into the Universal Router and
-wraps exactly `amountOut` to the account. Every route must return unspent input to the margin
-router in the input currency: a route that wraps its change to the account instead (the
-universal-router-sdk default of paying change to the trade recipient) leaves the router's
-accounting at the full cap, so the position borrows or withdraws the cap rather than the actual
-cost.
+wraps exactly `amountOut` to the account. Every route should return unspent input to the margin
+router in the input currency. The router sweeps change a route pays to the active account back
+before settling (the universal-router-sdk default pays change to the trade recipient, which is the
+account), so a curated call still borrows or withdraws only the actual cost; but in an `execute`
+plan that runs `routeSwap` before `setAccount` there is no active account, nothing is swept back,
+and the router books the whole cap as spent.
 
 **Native ETH equity**: pass `nativeEquity` instead (the router wraps it to WETH; the market
 collateral must be WETH, and `params.equity` must be `0n`):
@@ -534,9 +535,10 @@ pin also checks the deployed build. The 2026-10-22 mainnet suite (router
 `0x000000000e69bAAd36D7569eA3Bd9cd07e3AA084`) stay live for the positions opened there; this SDK
 version targets the new suite.
 
-> The margin contracts ([v4-periphery#563](https://github.com/Uniswap/v4-periphery/pull/563)) are
-> still in review, so the package is published as a `0.0.x` pre-release until the deployment is
-> final.
+> The package is published as a `0.0.x` pre-release until the official Universal Router 2.3.0
+> ships: every routed swap currently runs through the temporary, unaudited 2.3.0 build above. The
+> margin contracts themselves are merged to v4-periphery `main`
+> ([v4-periphery#563](https://github.com/Uniswap/v4-periphery/pull/563)).
 
 ## Validation gates
 

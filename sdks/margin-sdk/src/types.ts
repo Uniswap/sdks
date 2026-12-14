@@ -26,8 +26,9 @@ import { type Address, type Hex } from 'viem'
  *
  * `data` is venue-specific (see `market.ts` for the encoders):
  * - Morpho Blue: `abi.encode(oracle, irm, lltv)`
- * - Aave v4: `abi.encode(collateralReserveId, debtReserveId)` (both `uint16`)
- * - Aave v3 / Compound v3: empty (`0x`) — the pool/Comet singleton fully determines the market
+ * - Aave v4: `abi.encode(collateralReserveId, debtReserveId)` (both `uint256`)
+ * - Aave v3, SparkLend and Compound v3: empty (`0x`); the pool or Comet singleton fully determines
+ *   the market
  */
 export interface Market {
   /** The ERC-20 token supplied as collateral in the lending market. */
@@ -74,8 +75,9 @@ export interface IncreaseParams {
   maxDebtIn: bigint
   /**
    * The Universal Router the debt->collateral swap routes through. Supplied per call so the caller
-   * picks the deployment their route targets; it must be one the margin router supports (see
-   * `MARGIN_ADDRESSES`).
+   * picks the deployment their route targets. It must be a Universal Router 2.3.0 or later (one that
+   * exposes `executeNested`, which the margin router calls); the router keeps no allowlist and
+   * `MARGIN_ADDRESSES` deliberately leaves the Universal Router out.
    */
   universalRouter: Address
   /**

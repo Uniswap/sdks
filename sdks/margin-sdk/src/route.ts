@@ -169,7 +169,8 @@ export function buildV4ExactOutRoute(p: ExactOutRouteParams & { weth9?: Address 
  * router into the Universal Router, `UNWRAP_WETH` turns it into ETH, the v4 plan settles the swap
  * from the Universal Router's own ETH balance and takes the output to the account, and
  * `WRAP_ETH(MSG_SENDER, CONTRACT_BALANCE)` wraps the change and returns it to the margin router.
- * Routing the change to the account instead would leave the router's accounting at the full cap.
+ * The router would sweep change paid to the active account back, but not in an `execute` plan that
+ * routes before `SET_ACCOUNT`, so the change always goes to `MSG_SENDER`.
  *
  * Buying WETH (`output == weth9`): the v4 plan settles the ERC-20 input from the margin router via
  * Permit2 and takes the bought ETH into the Universal Router, then `WRAP_ETH(recipient, amountOut)`

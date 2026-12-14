@@ -676,8 +676,10 @@ export function executeCall(p: {
  * Encodes a router `multicall(bytes[])`, e.g. to batch a forwarded Permit2 `permit` with an
  * `increasePosition` in one transaction. Do not batch two native-ETH position calls — `msg.value`
  * is shared across a multicall. Every element runs with the batch's `msg.value`, so a value-carrying
- * batch needs every element payable: routers built from v4-periphery `b9a5b2ab` onward make
- * `decreasePosition` and `createAccount` payable too, while the deployed suite's are not.
+ * batch needs every element payable. On the deployed router every position entry point
+ * (`increasePosition`, `addCollateral`, `decreasePosition`, `execute`) and `createAccount` are
+ * payable; `decreasePosition` and `createAccount` never read `msg.value`, so value sent to them
+ * alone stays on the router, where the next caller can sweep it.
  */
 export function encodeRouterMulticall(calls: Hex[]): Hex {
   if (calls.length === 0) throw new MarginSdkError('INVALID_INPUT', 'multicall requires at least one call')
