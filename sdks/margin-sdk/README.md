@@ -145,9 +145,13 @@ deliberately, leaving only the venue's borrow limit and the `maxDebtIn` cap. The
 the bound by the expected oracle/pool basis if an in-budget fill must never be rejected.
 
 **Topping up**: the router checks `maxLtvAfter` against the account's whole position, not the new
-tranche. When adding to an open position, pass the live read as `existing` (both sizers accept it)
-so the bound covers the combined position; otherwise a top-up of an account already above the
-tranche's LTV reverts `PositionUnhealthy`:
+tranche. Always pass the live read as `existing` for a top-up (both sizers accept it), or the LTV
+bound is sized for the new tranche alone. That cuts both ways: an account already above the
+tranche's LTV reverts `PositionUnhealthy`, and a healthy account gets a bound far looser than the
+combined position needs (a 2x tranche on a lightly levered account gets a fresh bound of about
+0.51 where the combined worst fill is about 0.17), so the oracle-price check barely constrains the
+top-up.
+`maxDebtIn` still caps the swap either way:
 
 ```ts
 const position = await getPosition(publicClient, { adapter, account: marginAccount, market })
@@ -199,6 +203,51 @@ increasePositionCall({
   nativeEquity: parseUnits('1', 18),
 })
 ```
+
+### Routes from the universal-router-sdk
+
+`buildIncreasePosition` / `buildDecreasePosition` route through one v4 pool. For a pair whose depth
+sits on v3 or v2, or a split or multi-hop route, build the trade with the universal-router-sdk (or
+take one from the routing API) and pass its commands to `increasePositionCall` /
+`decreasePositionCall`:
+
+```ts
+import { SwapRouter } from '@uniswap/universal-router-sdk'
+import { decodeFunctionData, parseAbi } from 'viem'
+
+// `trade`: an EXACT_OUTPUT RouterTrade that buys exactly collateralToBuy (or the debt to repay)
+// in ERC-20s (WETH, never native ETH), with its maximum input at or below maxDebtIn.
+const { calldata } = SwapRouter.swapCallParameters(trade, {
+  slippageTolerance,
+  recipient: marginAccount, // the literal MarginAccount, never the default sender sentinel
+})
+const { args } = decodeFunctionData({
+  abi: parseAbi([
+    'function execute(bytes commands, bytes[] inputs)',
+    'function execute(bytes commands, bytes[] inputs, uint256 deadline)',
+  ]),
+  data: calldata as `0x${string}`,
+})
+const [routeCommands, routeInputs] = args
+// then: increasePositionCall({ marginRouter, params: { ...params, routeCommands, routeInputs: [...routeInputs] } })
+```
+
+What the route must satisfy, and how to get it from the universal-router-sdk:
+
+- **Deliver to the account.** Set `recipient` to the MarginAccount. The default `SENDER_AS_RECIPIENT`
+  resolves to the margin router (the Universal Router's caller), so the output never reaches the
+  account and the call reverts `IncompleteFill`.
+- **Pay from the margin router through Permit2.** That is the SDK's default `payerIsUser` path, since
+  inside the route the "user" is the margin router, which grants the Universal Router a Permit2
+  allowance of the cap. Pass no `inputTokenPermit`, and keep `useRouterBalance` and
+  `routerBalanceInput` off.
+- **Stay within the cap.** `trade.maximumAmountIn(slippageTolerance)` must not exceed `maxDebtIn` /
+  `maxCollateralIn` (nor the PoolManager's balance of the input); a pull above the allowance reverts.
+- **No fees, no native legs.** A `fee` or `flatFee` takes part of the output, which under-fills the
+  exact output. Use ERC-20 currencies on both sides: a native leg makes the SDK wrap or unwrap and pay
+  change to the recipient. For a native ETH pool on a WETH market use `buildV4NativePoolExactOutRoute`.
+- The Universal Router `deadline` is not used: the margin router runs the route with
+  `executeNested` at the current block. The position call's own `deadline` is the binding one.
 
 ## Read a position
 

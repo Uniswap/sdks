@@ -275,10 +275,12 @@ export type IncreaseSizingParams = {
   maxSlippageBps?: number
   /**
    * The position the increase adds to, from a live `getPosition` read. The router checks
-   * `maxLtvAfter` against the account's whole position, not the new tranche, so a top-up must
-   * pass it or the bound is sized for a fresh position and a riskier existing one reverts
-   * `PositionUnhealthy`. Valued at the same quote. Collateral the venue holds for the account in
-   * other reserves is not modeled.
+   * `maxLtvAfter` against the account's whole position, not the new tranche. Always pass it for a
+   * top-up, or the LTV bound is sized for the new tranche alone: a riskier existing position then
+   * reverts `PositionUnhealthy`, and a healthier one gets a bound far looser than the combined
+   * position needs, so the oracle-price check barely constrains the top-up (`maxDebtIn` still caps
+   * the swap). Valued at the same quote. Collateral the venue holds for the account in other
+   * reserves is not modeled.
    */
   existing?: Pick<PositionData, 'collateralAmount' | 'debtAmount'>
 }
