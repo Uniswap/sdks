@@ -245,16 +245,15 @@ describe("V2DutchOrder", () => {
       );
     });
 
-    //TODO: The tests below this line are not testing anything
-    it("resolves when filler has exclusivity", () => {
+    it("resolves the outputs as-is for the exclusive filler inside the window", () => {
       const exclusiveFiller = "0x0000000000000000000000000000000000000001";
       const order = new CosignedV2DutchOrder(
         getFullOrderInfo({
           cosignerData: {
-            exclusiveFiller: exclusiveFiller,
-            exclusivityOverrideBps: BigNumber.from(0),
-            decayStartTime: Math.floor(new Date().getTime() / 1000),
-            decayEndTime: Math.floor(new Date().getTime() / 1000) + 1000,
+            exclusiveFiller,
+            exclusivityOverrideBps: BigNumber.from(100),
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
             inputOverride: RAW_AMOUNT,
             outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
           },
@@ -262,64 +261,25 @@ describe("V2DutchOrder", () => {
         1
       );
       const resolved = order.resolve({
-        timestamp: order.info.cosignerData.decayStartTime - 1,
+        timestamp: NOW - 1,
         filler: exclusiveFiller,
       });
       expect(resolved.input.token).toEqual(order.info.input.token);
-      expect(resolved.input.amount).toEqual(
-        order.info.cosignerData.inputOverride
-      );
-
+      expect(resolved.input.amount).toEqual(RAW_AMOUNT);
       expect(resolved.outputs.length).toEqual(1);
       expect(resolved.outputs[0].token).toEqual(order.info.outputs[0].token);
-      expect(resolved.outputs[0].amount).toEqual(
-        order.info.cosignerData.outputOverrides[0]
-      );
+      expect(resolved.outputs[0].amount).toEqual(RAW_AMOUNT.mul(102).div(100));
     });
 
-    it("resolves when filler doesnt have exclusivity", () => {
-      const nonExclusiveFiller = ethers.constants.AddressZero;
+    it("scales the outputs for a filler without exclusivity inside the window", () => {
       const exclusiveFiller = "0x0000000000000000000000000000000000000001";
       const order = new CosignedV2DutchOrder(
         getFullOrderInfo({
           cosignerData: {
             exclusiveFiller,
-            exclusivityOverrideBps: BigNumber.from(0),
-            decayStartTime: Math.floor(new Date().getTime() / 1000),
-            decayEndTime: Math.floor(new Date().getTime() / 1000) + 1000,
-            inputOverride: RAW_AMOUNT,
-            outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
-          },
-        }),
-        1
-      );
-
-      const resolved = order.resolve({
-        timestamp: order.info.cosignerData.decayStartTime - 1,
-        filler: nonExclusiveFiller,
-      });
-      expect(resolved.input.token).toEqual(order.info.input.token);
-      expect(resolved.input.amount).toEqual(
-        order.info.cosignerData.inputOverride
-      );
-
-      expect(resolved.outputs.length).toEqual(1);
-      expect(resolved.outputs[0].token).toEqual(order.info.outputs[0].token);
-      expect(resolved.outputs[0].amount).toEqual(
-        order.info.cosignerData.outputOverrides[0]
-      );
-    });
-
-    it("resolves when filler doesnt have exclusivity but decayStartTime is past", () => {
-      const nonExclusiveFiller = ethers.constants.AddressZero;
-      const exclusiveFiller = "0x0000000000000000000000000000000000000001";
-      const order = new CosignedV2DutchOrder(
-        getFullOrderInfo({
-          cosignerData: {
-            exclusiveFiller,
-            exclusivityOverrideBps: BigNumber.from(0),
-            decayStartTime: Math.floor(new Date().getTime() / 1000),
-            decayEndTime: Math.floor(new Date().getTime() / 1000) + 1000,
+            exclusivityOverrideBps: BigNumber.from(100),
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
             inputOverride: RAW_AMOUNT,
             outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
           },
@@ -327,48 +287,106 @@ describe("V2DutchOrder", () => {
         1
       );
       const resolved = order.resolve({
-        timestamp: order.info.cosignerData.decayEndTime,
-        filler: nonExclusiveFiller,
+        timestamp: NOW - 1,
+        filler: "0x0000000000000000000000000000000000000002",
       });
-      expect(resolved.input.token).toEqual(order.info.input.token);
-      expect(resolved.input.amount).toEqual(
-        order.info.cosignerData.inputOverride
+      // 1,020,000 * 10,100 / 10,000, rounded up
+      expect(resolved.outputs[0].amount).toEqual(
+        RAW_AMOUNT.mul(102).div(100).mul(10100).div(10000)
       );
+    });
 
-      expect(resolved.outputs.length).toEqual(1);
-      expect(resolved.outputs[0].token).toEqual(order.info.outputs[0].token);
+    it("rounds the scaled output up, as the reactor does", () => {
+      const exclusiveFiller = "0x0000000000000000000000000000000000000001";
+      const outputOverride = BigNumber.from(1000001);
+      const order = new CosignedV2DutchOrder(
+        getFullOrderInfo({
+          cosignerData: {
+            exclusiveFiller,
+            exclusivityOverrideBps: BigNumber.from(1),
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
+            inputOverride: RAW_AMOUNT,
+            outputOverrides: [outputOverride],
+          },
+        }),
+        1
+      );
+      const resolved = order.resolve({
+        timestamp: NOW - 1,
+        filler: "0x0000000000000000000000000000000000000002",
+      });
+      // 1,000,001 * 10,001 / 10,000 = 1,000,101.0001, so the reactor charges 1,000,102
+      expect(resolved.outputs[0].amount).toEqual(BigNumber.from(1000102));
+    });
+
+    it("does not scale the outputs once the exclusivity window has passed", () => {
+      const exclusiveFiller = "0x0000000000000000000000000000000000000001";
+      const order = new CosignedV2DutchOrder(
+        getFullOrderInfo({
+          cosignerData: {
+            exclusiveFiller,
+            exclusivityOverrideBps: BigNumber.from(100),
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
+            inputOverride: RAW_AMOUNT,
+            outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
+          },
+        }),
+        1
+      );
+      const resolved = order.resolve({
+        timestamp: NOW + 1000,
+        filler: "0x0000000000000000000000000000000000000002",
+      });
       expect(resolved.outputs[0].amount).toEqual(
         order.info.outputs[0].endAmount
       );
     });
 
-    it("resolves when filler is not set but there is exclusivity", () => {
+    it("throws for a strictly exclusive order filled by another filler", () => {
       const exclusiveFiller = "0x0000000000000000000000000000000000000001";
       const order = new CosignedV2DutchOrder(
         getFullOrderInfo({
           cosignerData: {
             exclusiveFiller,
             exclusivityOverrideBps: BigNumber.from(0),
-            decayStartTime: Math.floor(new Date().getTime() / 1000),
-            decayEndTime: Math.floor(new Date().getTime() / 1000) + 1000,
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
             inputOverride: RAW_AMOUNT,
             outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
           },
         }),
         1
       );
-      const resolved = order.resolve({
-        timestamp: order.info.cosignerData.decayStartTime - 1,
-      });
-      expect(resolved.input.token).toEqual(order.info.input.token);
-      expect(resolved.input.amount).toEqual(
-        order.info.cosignerData.inputOverride
-      );
+      expect(() =>
+        order.resolve({
+          timestamp: NOW - 1,
+          filler: "0x0000000000000000000000000000000000000002",
+        })
+      ).toThrow("NoExclusiveOverride");
+    });
 
-      expect(resolved.outputs.length).toEqual(1);
-      expect(resolved.outputs[0].token).toEqual(order.info.outputs[0].token);
+    it("resolves conservatively when the filler is not given", () => {
+      const exclusiveFiller = "0x0000000000000000000000000000000000000001";
+      const order = new CosignedV2DutchOrder(
+        getFullOrderInfo({
+          cosignerData: {
+            exclusiveFiller,
+            exclusivityOverrideBps: BigNumber.from(100),
+            decayStartTime: NOW,
+            decayEndTime: NOW + 1000,
+            inputOverride: RAW_AMOUNT,
+            outputOverrides: [RAW_AMOUNT.mul(102).div(100)],
+          },
+        }),
+        1
+      );
+      const resolved = order.resolve({ timestamp: NOW - 1 });
+      // without a filler the order is resolved for an arbitrary filler, which
+      // cannot claim the exclusive filler's rights
       expect(resolved.outputs[0].amount).toEqual(
-        order.info.cosignerData.outputOverrides[0]
+        RAW_AMOUNT.mul(102).div(100).mul(10100).div(10000)
       );
     });
   });

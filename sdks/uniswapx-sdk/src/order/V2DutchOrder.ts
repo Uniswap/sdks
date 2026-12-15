@@ -10,6 +10,7 @@ import { BigNumber, ethers } from "ethers";
 import { getPermit2 } from "../utils";
 import { ResolvedUniswapXOrder } from "../utils/OrderQuoter";
 import { getDecayedAmount } from "../utils/dutchDecay";
+import { applyExclusivityOverride } from "../utils/exclusivity";
 import { originalIfZero } from "../utils/order";
 
 import {
@@ -451,6 +452,24 @@ export class CosignedV2DutchOrder extends UnsignedV2DutchOrder {
    * @inheritdoc Order
    */
   resolve(options: OrderResolutionOptions): ResolvedUniswapXOrder {
+    const outputs = this.info.outputs.map((output, idx) => {
+      return {
+        token: output.token,
+        amount: getDecayedAmount(
+          {
+            decayStartTime: this.info.cosignerData.decayStartTime,
+            decayEndTime: this.info.cosignerData.decayEndTime,
+            startAmount: originalIfZero(
+              this.info.cosignerData.outputOverrides[idx],
+              output.startAmount
+            ),
+            endAmount: output.endAmount,
+          },
+          options.timestamp
+        ),
+      };
+    });
+
     return {
       input: {
         token: this.info.input.token,
@@ -467,25 +486,13 @@ export class CosignedV2DutchOrder extends UnsignedV2DutchOrder {
           options.timestamp
         ),
       },
-      outputs: this.info.outputs.map((output, idx) => {
-        return {
-          token: output.token,
-          amount: getDecayedAmount(
-            {
-              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-              decayStartTime: this.info.cosignerData!.decayStartTime,
-              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-              decayEndTime: this.info.cosignerData!.decayEndTime,
-              startAmount: originalIfZero(
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                this.info.cosignerData!.outputOverrides[idx],
-                output.startAmount
-              ),
-              endAmount: output.endAmount,
-            },
-            options.timestamp
-          ),
-        };
+      // only outputs are scaled by the exclusivity override
+      outputs: applyExclusivityOverride(outputs, {
+        exclusiveFiller: this.info.cosignerData.exclusiveFiller,
+        exclusivityEnd: this.info.cosignerData.decayStartTime,
+        exclusivityOverrideBps: this.info.cosignerData.exclusivityOverrideBps,
+        currentPosition: options.timestamp,
+        filler: options.filler,
       }),
     };
   }
