@@ -37,14 +37,19 @@ const MORPHO_WETH_USDC_86_IRM = '0x870aC11D48B15DB9a138Cf899d20F13F79Ba00BC'
 const MORPHO_WETH_USDC_86_LLTV = 860_000_000_000_000_000n
 
 /**
- * Demo environment: an anvil fork of Ethereum mainnet with the margin deployer impersonated as
- * the sender. Every flow runs against the LIVE deployed margin stack (router, adapters, Morpho
+ * Demo environment: an anvil fork of Ethereum mainnet with a synthetic sender impersonated by
+ * anvil. Every flow runs against the LIVE deployed margin stack (router, adapters, Morpho
  * Blue, Aave v3, Aave v4) and the real, liquid USDC/WETH 0.05% v4 pool — the same surfaces the
  * v4-periphery fork tests exercise.
  */
 
-/** The margin deployment's deployer EOA — the impersonated sender for all demo flows. */
-export const DEPLOYER: Address = '0x58e28b95a2ee57c4E90613AFce9e8CCEED3aB1E8'
+/**
+ * The impersonated sender for every flow: the last 20 bytes of
+ * keccak256("uniswap.margin-sdk.e2e.sender"), an address no one holds a key for, so it never has
+ * mainnet state of its own. The flows derive margin accounts from fixed subIds and assume they are
+ * fresh; a real wallet as the sender breaks that the moment its owner opens a live position.
+ */
+export const SENDER: Address = '0xB65447031885247D4ae9E175a4125370003A4026'
 
 export const USDC: Address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 
@@ -59,7 +64,7 @@ export interface Ctx {
   publicClient: PublicClient
   testClient: TestClient
   wallet: WalletClient
-  deployer: Address
+  sender: Address
   addresses: MarginAddresses
   weth: Address
   usdc: Address
@@ -90,8 +95,8 @@ export function buildCtx(rpcUrl: string): Ctx {
     rpcUrl,
     publicClient: createPublicClient({ chain: mainnet, transport }),
     testClient: createTestClient({ chain: mainnet, mode: 'anvil', transport }),
-    wallet: createWalletClient({ chain: mainnet, transport, account: DEPLOYER }),
-    deployer: DEPLOYER,
+    wallet: createWalletClient({ chain: mainnet, transport, account: SENDER }),
+    sender: SENDER,
     addresses,
     weth,
     usdc: USDC,
@@ -146,7 +151,7 @@ async function resolveUniversalRouter(ctx: Ctx): Promise<Address> {
   const hash = await ctx.wallet.deployContract({
     abi: artifact.abi,
     bytecode: artifact.bytecode.object,
-    account: DEPLOYER,
+    account: SENDER,
     chain: mainnet,
     args: [
       {
@@ -233,7 +238,7 @@ export async function startAnvil(): Promise<{ rpcUrl: string; proc: Subprocess }
 const MORPHO_SEED_USDC = 1_000_000n * 10n ** 6n
 
 /**
- * Boots a fork, funds the deployer with gas ETH, resolves the Universal Router (the live official
+ * Boots a fork, funds the sender with gas ETH, resolves the Universal Router (the live official
  * 2.3.0 deployment by default), applies the fork fixtures the flows need regardless of the live
  * venue state (idle liquidity in the long market, a nonzero LTV on the Aave v3 short collateral,
  * headroom under the Aave v3 short debt's borrow cap), runs `fn`, and tears the fork down.
@@ -242,7 +247,7 @@ export async function withAnvil(fn: (ctx: Ctx) => Promise<void>): Promise<void> 
   const { rpcUrl, proc } = await startAnvil()
   try {
     const ctx = buildCtx(rpcUrl)
-    await ctx.testClient.setBalance({ address: DEPLOYER, value: 1_000n * 10n ** 18n })
+    await ctx.testClient.setBalance({ address: SENDER, value: 1_000n * 10n ** 18n })
     const universalRouter = await resolveUniversalRouter(ctx)
     await seedMorphoLiquidity(ctx, MORPHO_SEED_USDC)
     await restoreAaveV3Collateral(ctx)

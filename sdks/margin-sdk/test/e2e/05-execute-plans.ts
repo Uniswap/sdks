@@ -45,15 +45,15 @@ import {
 const SUB_ID = 6n
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, longMarket: market, weth, usdc } = ctx
+  const { addresses, sender, longMarket: market, weth, usdc } = ctx
   const adapter = addresses.lendingAdapters.morphoBlue![0]
   const router = addresses.marginRouter
-  const account = getMarginAccountAddress(1, deployer, SUB_ID)
+  const account = getMarginAccountAddress(1, sender, SUB_ID)
 
   section('05 · execute plans + owner escape hatch (mirrors the MarginRouterExecute tests)')
 
-  await deal(ctx, weth, deployer, parseUnits('5', 18))
-  await deal(ctx, usdc, deployer, parseUnits('5000', 6))
+  await deal(ctx, weth, sender, parseUnits('5', 18))
+  await deal(ctx, usdc, sender, parseUnits('5000', 6))
   await ensurePermit2(ctx, weth)
   await ensurePermit2(ctx, usdc)
 
@@ -143,10 +143,10 @@ export async function run(ctx: Ctx): Promise<void> {
     address: adapter,
     abi: LENDING_ADAPTER_ABI,
     functionName: 'encodeWithdrawCollateral',
-    args: [account, market, withdraw, deployer],
+    args: [account, market, withdraw, sender],
     account, // encode as the account would (adapters may bind the caller)
   })
-  const wethBefore = await balanceOf(ctx, weth, deployer)
+  const wethBefore = await balanceOf(ctx, weth, sender)
   for (const call of calls) {
     await send(ctx, {
       address: account,
@@ -157,7 +157,7 @@ export async function run(ctx: Ctx): Promise<void> {
     })
   }
   assert(
-    (await balanceOf(ctx, weth, deployer)) - wethBefore === withdraw,
+    (await balanceOf(ctx, weth, sender)) - wethBefore === withdraw,
     'escape hatch withdrew collateral to the owner, router bypassed'
   )
   const afterHatch = await getPosition(ctx.publicClient, { adapter, account, market })

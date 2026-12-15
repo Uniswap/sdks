@@ -49,7 +49,7 @@ import {
 const SUB_ID = 0n
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, longMarket: market, weth } = ctx
+  const { addresses, sender, longMarket: market, weth } = ctx
   const adapter = addresses.lendingAdapters.morphoBlue![0]
   const router = addresses.marginRouter
 
@@ -60,18 +60,18 @@ export async function run(ctx: Ctx): Promise<void> {
 
   // -- 1. Offchain account derivation matches the router ----------------------------------------
   const predicted = predictMarginAccountAddress({
-    owner: deployer,
+    owner: sender,
     subId: SUB_ID,
     marginRouter: router,
     accountImplementation: addresses.marginAccountImplementation,
   })
-  const onchain = await getAccount(ctx.publicClient, { marginRouter: router, owner: deployer, subId: SUB_ID })
+  const onchain = await getAccount(ctx.publicClient, { marginRouter: router, owner: sender, subId: SUB_ID })
   assert(predicted === onchain, `predictMarginAccountAddress == router.accountOf (${predicted})`)
   assert(!(await isAccountDeployed(ctx.publicClient, predicted)), 'account not deployed yet (lazy CREATE2)')
 
   // -- 2. Fund equity + Permit2 setup ------------------------------------------------------------
   const equity = parseUnits('1', 18)
-  await deal(ctx, weth, deployer, parseUnits('10', 18))
+  await deal(ctx, weth, sender, parseUnits('10', 18))
   await ensurePermit2(ctx, weth)
   ok('dealt 10 WETH and completed the two-step Permit2 approval')
 
@@ -249,7 +249,7 @@ export async function run(ctx: Ctx): Promise<void> {
     `measured-accrual buffer (${debtToBuy - closingPosition.debtAmount} wei) undercuts the old flat 10 bps haircut`
   )
   const closeQuote = await quoteSwapInput(ctx, market, market.collateral, debtToBuy, 100)
-  const wethBefore = await balanceOf(ctx, weth, deployer)
+  const wethBefore = await balanceOf(ctx, weth, sender)
   const closeReceipt = await send(
     ctx,
     closePositionCall({
@@ -272,7 +272,7 @@ export async function run(ctx: Ctx): Promise<void> {
   )
   const decreased = routerEvent(closeReceipt, 'PositionDecreased')
   assert(decreased?.debtTotal === 0n && decreased.collateralTotal === 0n, 'full close emptied the position')
-  const residual = (await balanceOf(ctx, weth, deployer)) - wethBefore
+  const residual = (await balanceOf(ctx, weth, sender)) - wethBefore
   assert(
     residual === decreased!.collateralReturned && residual > 0n,
     `residual returned to caller: ${fmt(residual, 18, 'WETH')}`

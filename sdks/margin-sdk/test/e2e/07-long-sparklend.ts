@@ -48,7 +48,7 @@ const SUB_ID = 7n
 const SPARK_WETH_LIQUIDATION_LTV = parseUnits('0.86', 18)
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, weth, usdc } = ctx
+  const { addresses, sender, weth, usdc } = ctx
   const adapter = addresses.lendingAdapters.sparkLend![0]
   const router = addresses.marginRouter
 
@@ -68,13 +68,13 @@ export async function run(ctx: Ctx): Promise<void> {
 
   // -- 1. Open 2x: 1 WETH equity plus 1 WETH bought with Spark-borrowed USDC ----------------------
   const account = predictMarginAccountAddress({
-    owner: deployer,
+    owner: sender,
     subId: SUB_ID,
     marginRouter: router,
     accountImplementation: addresses.marginAccountImplementation,
   })
   const equity = parseUnits('1', 18)
-  await deal(ctx, weth, deployer, parseUnits('5', 18))
+  await deal(ctx, weth, sender, parseUnits('5', 18))
   await ensurePermit2(ctx, weth)
 
   const leverage = parseLeverageX18(2)
@@ -123,7 +123,7 @@ export async function run(ctx: Ctx): Promise<void> {
   // -- 2. Full close: buy back the debt (plus a 1 bp drift buffer), repay, return the residual -----
   const debtToBuy = withSlippageUp(position.debtAmount, 1)
   const closeQuote = await quoteSwapInput(ctx, market, market.collateral, debtToBuy, 100)
-  const wethBefore = await balanceOf(ctx, weth, deployer)
+  const wethBefore = await balanceOf(ctx, weth, sender)
   const closeReceipt = await send(
     ctx,
     closePositionCall({
@@ -146,7 +146,7 @@ export async function run(ctx: Ctx): Promise<void> {
   )
   const decreased = routerEvent(closeReceipt, 'PositionDecreased')
   assert(decreased?.debtTotal === 0n && decreased.collateralTotal === 0n, 'full close emptied the Spark position')
-  const residual = (await balanceOf(ctx, weth, deployer)) - wethBefore
+  const residual = (await balanceOf(ctx, weth, sender)) - wethBefore
   assert(residual === decreased!.collateralReturned && residual > 0n, `residual returned: ${fmt(residual, 18, 'WETH')}`)
   assertApprox(residual, equity, 200, 'residual ≈ contributed equity (same block: only swap fees lost)')
 

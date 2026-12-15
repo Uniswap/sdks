@@ -2,8 +2,9 @@
 
 End-to-end validation that the SDK can drive **every flow the v4-periphery margin contract tests
 exercise**, against the **live mainnet deployment** (router, adapters, Morpho Blue, Aave v3,
-Aave v4, SparkLend, the official Universal Router 2.3.0, and the real ETH/USDC 0.05% v4 pool) on an anvil fork. The sender is the margin
-deployer/governance EOA (`0x58e28b95a2ee57c4E90613AFce9e8CCEED3aB1E8`), impersonated by anvil.
+Aave v4, SparkLend, the official Universal Router 2.3.0, and the real ETH/USDC 0.05% v4 pool) on an anvil fork. The sender is a
+synthetic, keyless address (`0xB65447031885247D4ae9E175a4125370003A4026`) impersonated by anvil, so live wallet state never
+leaks into the fixed subaccounts the flows assume are fresh.
 
 ```bash
 bun run test:e2e                       # all flows on one fork

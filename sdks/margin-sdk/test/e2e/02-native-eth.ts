@@ -37,13 +37,13 @@ import {
 const SUB_ID = 1n
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, longMarket: market, weth } = ctx
+  const { addresses, sender, longMarket: market, weth } = ctx
   const adapter = addresses.lendingAdapters.morphoBlue![0]
   const router = addresses.marginRouter
 
   section('02 · Native-ETH equity (mirrors MarginRouterNative.t.sol)')
 
-  const account = getMarginAccountAddress(1, deployer, SUB_ID)
+  const account = getMarginAccountAddress(1, sender, SUB_ID)
   const equity = parseUnits('1', 18)
   const leverage = parseLeverageX18(2)
   const collateralToBuy = collateralToBuyForLeverage(equity, leverage)
@@ -97,7 +97,7 @@ export async function run(ctx: Ctx): Promise<void> {
   // Close: the residual comes back as the collateral token (WETH), not native ETH.
   const debtToBuy = withSlippageUp(position.debtAmount, 10) // accrual buffer: the route must buy >= live debt
   const closeQuote = await quoteSwapInput(ctx, market, market.collateral, debtToBuy, 100)
-  const wethBefore = await balanceOf(ctx, weth, deployer)
+  const wethBefore = await balanceOf(ctx, weth, sender)
   await send(
     ctx,
     closePositionCall({
@@ -118,7 +118,7 @@ export async function run(ctx: Ctx): Promise<void> {
       },
     })
   )
-  const residual = (await balanceOf(ctx, weth, deployer)) - wethBefore
+  const residual = (await balanceOf(ctx, weth, sender)) - wethBefore
   assertApprox(
     residual,
     equity + topUp,

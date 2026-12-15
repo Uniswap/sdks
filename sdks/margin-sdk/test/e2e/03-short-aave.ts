@@ -166,7 +166,7 @@ async function collateralEnabled(ctx: Ctx, venue: LendingVenue, adapter: Address
 }
 
 async function shortLifecycle(ctx: Ctx, venue: LendingVenue, adapter: Address, market: Market): Promise<void> {
-  const { addresses, deployer } = ctx
+  const { addresses, sender } = ctx
   const router = addresses.marginRouter
   const subId = SUB_IDS[venue]!
 
@@ -190,7 +190,7 @@ async function shortLifecycle(ctx: Ctx, venue: LendingVenue, adapter: Address, m
     )}`
   )
 
-  const account = getMarginAccountAddress(1, deployer, subId)
+  const account = getMarginAccountAddress(1, sender, subId)
   const openReceipt = await send(
     ctx,
     increasePositionCall({
@@ -271,7 +271,7 @@ async function shortLifecycle(ctx: Ctx, venue: LendingVenue, adapter: Address, m
 export async function run(ctx: Ctx): Promise<void> {
   section('03 · Short ETH on Aave v3 + Aave v4 (mirrors the Aave adapter fork tests)')
 
-  await deal(ctx, ctx.usdc, ctx.deployer, parseUnits('50000', 6))
+  await deal(ctx, ctx.usdc, ctx.sender, parseUnits('50000', 6))
   await ensurePermit2(ctx, ctx.usdc)
   ok('dealt 50,000 USDC and completed the Permit2 setup')
 

@@ -38,21 +38,21 @@ const LONG_SUB_ID = 4n
 const SHORT_SUB_ID = 5n
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, longMarket, shortMarket, weth, usdc } = ctx
+  const { addresses, sender, longMarket, shortMarket, weth, usdc } = ctx
   const router = addresses.marginRouter
   const morpho = addresses.lendingAdapters.morphoBlue![0]
   const aaveV3 = addresses.lendingAdapters.aaveV3![0]
 
   section('04 · Cross-venue hedge on sub-accounts (mirrors MarginRouterHedge.fork.t.sol)')
 
-  await deal(ctx, weth, deployer, parseUnits('5', 18))
-  await deal(ctx, usdc, deployer, parseUnits('20000', 6))
+  await deal(ctx, weth, sender, parseUnits('5', 18))
+  await deal(ctx, usdc, sender, parseUnits('20000', 6))
   await ensurePermit2(ctx, weth)
   await ensurePermit2(ctx, usdc)
 
   // Two distinct accounts from one owner — pure functions of (owner, subId).
-  const longAccount = getMarginAccountAddress(1, deployer, LONG_SUB_ID)
-  const shortAccount = getMarginAccountAddress(1, deployer, SHORT_SUB_ID)
+  const longAccount = getMarginAccountAddress(1, sender, LONG_SUB_ID)
+  const shortAccount = getMarginAccountAddress(1, sender, SHORT_SUB_ID)
   assert(longAccount !== shortAccount, `isolated accounts: long ${longAccount}, short ${shortAccount}`)
 
   // Leg 1 — 2x long on Morpho: 0.5 WETH equity → 1 WETH collateral (1 WETH of long exposure).
