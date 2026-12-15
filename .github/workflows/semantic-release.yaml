@@ -63,6 +63,8 @@ jobs:
         uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2
         with:
           bun-version: 1.4.4
+          # Release builds must not restore a cache another workflow could have written.
+          no-cache: true
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
