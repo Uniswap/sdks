@@ -121,7 +121,7 @@ const MAINNET_ADDRESSES: ChainAddresses = {
   v4PositionManagerAddress: '0xbd216513d74c8cf14cf4747e6aaa6420ff64ee9e',
   v4StateView: '0x7ffe42c4a5deea5b0fec41c94c136cf115597227',
   v4QuoterAddress: '0x99bd42b2b22e531f283b7f8a86dff631eb16a9d1',
-  permissionedV4PositionManagerAddress: '0xD7BE746B6b29f6185A01013E944313E1704C971F',
+  permissionedV4PositionManagerAddress: '0x3D7697CF188D397EC0FF70c13025dc868821d861',
   permissionedV4HooksAddress: '0x499a724Ab630549f14C995EC41a8E04fA3fd28c0',
 }
 const GOERLI_ADDRESSES: ChainAddresses = {
@@ -255,7 +255,7 @@ const SEPOLIA_ADDRESSES: ChainAddresses = {
   v4PositionManagerAddress: '0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4',
   v4StateView: '0xe1dd9c3fa50edb962e442f60dfbc432e24537e4c',
   v4QuoterAddress: '0x68afa8b853caa7a2d40b0f6aee5c4dbc147c8244',
-  permissionedV4PositionManagerAddress: '0x864C37908Aa5e10b100CaCEe1c62E3954d76f5E1',
+  permissionedV4PositionManagerAddress: '0x0082e5d5D5dDAF1eEebc730a840637184d59940e',
   permissionedV4HooksAddress: '0x51247E2291d290d17C08813A175AC86465EdE8c0',
 }
 
@@ -291,7 +291,7 @@ const BASE_ADDRESSES: ChainAddresses = {
   v4PositionManagerAddress: '0x7c5f5a4bbd8fd63184577525326123b519429bdc',
   v4StateView: '0xa3c0c9b65bad0b08107aa264b0f3db444b867a71',
   v4QuoterAddress: '0xe1a6c5803e3c44368b171bd680c7d32dfc92ca47',
-  permissionedV4PositionManagerAddress: '0xC09255D86DB563cBc11C2fCf4a0C512e160111B4',
+  permissionedV4PositionManagerAddress: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65',
   permissionedV4HooksAddress: '0x5750be78fEdfb2fA48FAa6C6623400Ba4538A8c0',
 }
 
@@ -576,7 +576,7 @@ const INK_ADDRESSES: ChainAddresses = {
   v4PositionManagerAddress: '0x1b35d13a2e2528f192637f14b05f0dc0e7deb566',
   v4StateView: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
   v4QuoterAddress: '0x8928074ca1b241d8ec02815881c1af11e8bc5219',
-  permissionedV4PositionManagerAddress: '0x003aa18c6E682dB80Cf4aa17261CcbFfd28690CE',
+  permissionedV4PositionManagerAddress: '0xDc264714F68d84CF29BC605589405E78bDBE7C9f',
   permissionedV4HooksAddress: '0x3c5903cEa9F15e1e59758c8f9267d39C16ea28c0',
 }
 
