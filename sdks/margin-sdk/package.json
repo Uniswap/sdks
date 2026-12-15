@@ -1,6 +1,6 @@
 {
   "name": "@uniswap/margin-sdk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "📈 An SDK for opening and managing leveraged spot positions through the Uniswap v4 margin trading periphery (MarginRouter + lending adapters)",
   "repository": "https://github.com/Uniswap/sdks.git",
   "keywords": [
