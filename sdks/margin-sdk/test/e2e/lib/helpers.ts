@@ -81,7 +81,7 @@ export function fmtWad(ratio: bigint): string {
 // Transactions
 // ---------------------------------------------------------------------------
 
-/** Simulates a write descriptor as the deployer (surfacing decoded reverts), then sends it. */
+/** Simulates a write descriptor as the sender (surfacing decoded reverts), then sends it. */
 export async function send<
   const TAbi extends Abi,
   TFunctionName extends ContractFunctionName<TAbi, 'nonpayable' | 'payable'>
@@ -95,12 +95,12 @@ export async function send<
     args: readonly unknown[]
     value?: bigint
   }
-  await ctx.publicClient.simulateContract({ ...erased, account: ctx.deployer })
+  await ctx.publicClient.simulateContract({ ...erased, account: ctx.sender })
   // anvil's fork-mode gas estimates run a hair low (cold-slot surcharges on lazily-loaded
   // state), so pad the e2e sends rather than trusting the estimate to the wei.
   const hash = await ctx.wallet.writeContract({
     ...erased,
-    account: ctx.deployer,
+    account: ctx.sender,
     chain: mainnet,
     gas: 5_000_000n,
   })
@@ -416,22 +416,22 @@ export async function liftAaveV3DebtBorrowCap(ctx: Ctx): Promise<void> {
 }
 
 /**
- * Supplies `amount` of the long market's debt token into its Morpho Blue market from the deployer,
+ * Supplies `amount` of the long market's debt token into its Morpho Blue market from the sender,
  * so the flows' leverage borrows never depend on how much idle liquidity the live market holds at
  * the fork block (Morpho reverts `insufficient liquidity` otherwise; the WETH/USDC 86% market held
- * about 1,000 idle USDC in November 2026). The deployer's token balance is left as it was.
+ * about 1,000 idle USDC in November 2026). The sender's token balance is left as it was.
  */
 export async function seedMorphoLiquidity(ctx: Ctx, amount: bigint): Promise<void> {
   const { collateral, debt, data } = ctx.longMarket
   const { oracle, irm, lltv } = decodeMorphoMarketData(data)
-  const before = await balanceOf(ctx, debt, ctx.deployer)
-  await deal(ctx, debt, ctx.deployer, before + amount)
+  const before = await balanceOf(ctx, debt, ctx.sender)
+  await deal(ctx, debt, ctx.sender, before + amount)
   await send(ctx, { address: debt, abi: erc20Abi, functionName: 'approve', args: [MORPHO_BLUE, amount] })
   await send(ctx, {
     address: MORPHO_BLUE,
     abi: MORPHO_SUPPLY_ABI,
     functionName: 'supply',
-    args: [{ loanToken: debt, collateralToken: collateral, oracle, irm, lltv }, amount, 0n, ctx.deployer, '0x'],
+    args: [{ loanToken: debt, collateralToken: collateral, oracle, irm, lltv }, amount, 0n, ctx.sender, '0x'],
   })
 }
 

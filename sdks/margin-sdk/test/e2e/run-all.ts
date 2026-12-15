@@ -1,6 +1,6 @@
 /**
- * Runs every end-to-end flow sequentially against one anvil mainnet fork, impersonating the margin
- * deployer (0x58e28b95a2ee57c4E90613AFce9e8CCEED3aB1E8) as the sender. Each flow mirrors a
+ * Runs every end-to-end flow sequentially against one anvil mainnet fork, impersonating a
+ * synthetic sender (0xB65447031885247D4ae9E175a4125370003A4026). Each flow mirrors a
  * v4-periphery contract test and exercises the SDK end-to-end against the LIVE deployed stack.
  *
  *   bun test/e2e/run-all.ts            (or: bun run test:e2e)
@@ -17,7 +17,7 @@ import { withAnvil } from './lib/env'
 
 await withAnvil(async (ctx) => {
   console.log(
-    `forked mainnet · sender ${ctx.deployer} · router ${ctx.addresses.marginRouter} · UR ${ctx.universalRouter}`
+    `forked mainnet · sender ${ctx.sender} · router ${ctx.addresses.marginRouter} · UR ${ctx.universalRouter}`
   )
   await longLifecycle(ctx)
   await nativeEth(ctx)

@@ -49,9 +49,9 @@ const NATIVE_SUB_ID = 8n
 
 /** Opens a fresh 2x long under `subId` and returns the account address. */
 async function open2xLong(ctx: Ctx, subId: bigint, equity: bigint): Promise<`0x${string}`> {
-  const { addresses, deployer, longMarket: market } = ctx
+  const { addresses, sender, longMarket: market } = ctx
   const adapter = addresses.lendingAdapters.morphoBlue![0]
-  const account = getMarginAccountAddress(1, deployer, subId)
+  const account = getMarginAccountAddress(1, sender, subId)
   const collateralToBuy = collateralToBuyForLeverage(equity, parseLeverageX18(2))
   const { capped: maxDebtIn } = await quoteSwapInput(ctx, market, market.debt, collateralToBuy, 50)
   await send(
@@ -81,14 +81,14 @@ async function open2xLong(ctx: Ctx, subId: bigint, equity: bigint): Promise<`0x$
 }
 
 export async function run(ctx: Ctx): Promise<void> {
-  const { addresses, deployer, longMarket: market, weth } = ctx
+  const { addresses, sender, longMarket: market, weth } = ctx
   const adapter = addresses.lendingAdapters.morphoBlue![0]
   const router = addresses.marginRouter
 
   section('06 · Withdraw collateral (mirrors ACCOUNT_WITHDRAW_COLLATERAL + the owner escape hatch)')
 
   const equity = parseUnits('1', 18)
-  await deal(ctx, weth, deployer, parseUnits('10', 18))
+  await deal(ctx, weth, sender, parseUnits('10', 18))
   await ensurePermit2(ctx, weth)
 
   // -- 1. Curated plan: withdraw a slice of collateral straight to the owner --------------------
@@ -97,7 +97,7 @@ export async function run(ctx: Ctx): Promise<void> {
   note(`opened 2x: collateral ${fmt(before.collateralAmount, 18, 'WETH')}, LTV ${fmtWad(before.currentLtv)}`)
 
   const slice = before.collateralAmount / 10n
-  const wethBefore = await balanceOf(ctx, weth, deployer)
+  const wethBefore = await balanceOf(ctx, weth, sender)
   await send(
     ctx,
     executeCall({
@@ -106,7 +106,7 @@ export async function run(ctx: Ctx): Promise<void> {
         adapter,
         market,
         amount: slice,
-        to: deployer, // the account's owner — a literal address, never MSG_SENDER
+        to: sender, // the account's owner — a literal address, never MSG_SENDER
         maxLtvAfter: (before.maxLtv * 90n) / 100n, // 10% headroom under the liquidation LTV
         subId: SUB_ID,
       }),
@@ -115,7 +115,7 @@ export async function run(ctx: Ctx): Promise<void> {
   )
 
   const after = await getPosition(ctx.publicClient, { adapter, account, market })
-  const received = (await balanceOf(ctx, weth, deployer)) - wethBefore
+  const received = (await balanceOf(ctx, weth, sender)) - wethBefore
   assert(received === slice, `owner received exactly the withdrawn collateral (${fmt(received, 18, 'WETH')})`)
   assert(after.collateralAmount === before.collateralAmount - slice, 'position collateral fell by exactly that amount')
   assert(after.debtAmount >= before.debtAmount, 'debt untouched by the withdrawal (interest may accrue)')
@@ -135,7 +135,7 @@ export async function run(ctx: Ctx): Promise<void> {
           adapter,
           market,
           amount: (after.collateralAmount * 90n) / 100n,
-          to: deployer,
+          to: sender,
           maxLtvAfter: after.currentLtv + 10n ** 15n, // only 0.1% of headroom
           subId: SUB_ID,
         }),
@@ -155,7 +155,7 @@ export async function run(ctx: Ctx): Promise<void> {
       adapter,
       market,
       amount: slice,
-      to: deployer,
+      to: sender,
       maxLtvAfter: 0n,
       subId: SUB_ID,
     })
@@ -187,7 +187,7 @@ export async function run(ctx: Ctx): Promise<void> {
   const nativeAccount = await open2xLong(ctx, NATIVE_SUB_ID, equity)
   const nativePosition = await getPosition(ctx.publicClient, { adapter, account: nativeAccount, market })
   const nativeSlice = nativePosition.collateralAmount / 10n
-  const ethBefore = await ctx.publicClient.getBalance({ address: deployer })
+  const ethBefore = await ctx.publicClient.getBalance({ address: sender })
 
   const nativeExit = new MarginPlanner({ marginRouter: router, weth9: weth })
     .setAccount(NATIVE_SUB_ID)
@@ -199,7 +199,7 @@ export async function run(ctx: Ctx): Promise<void> {
 
   const nativeReceipt = await send(ctx, executeCall({ ...nativeExit, deadline: await deadline(ctx) }))
   const gasSpent = nativeReceipt.gasUsed * nativeReceipt.effectiveGasPrice
-  const ethReceived = (await ctx.publicClient.getBalance({ address: deployer })) - ethBefore + gasSpent
+  const ethReceived = (await ctx.publicClient.getBalance({ address: sender })) - ethBefore + gasSpent
   assert(ethReceived === nativeSlice, `owner received the collateral as native ETH (${fmt(ethReceived, 18, 'ETH')})`)
   assert(
     (await balanceOf(ctx, weth, router)) === 0n && (await ctx.publicClient.getBalance({ address: router })) === 0n,
@@ -210,17 +210,17 @@ export async function run(ctx: Ctx): Promise<void> {
   // -- 4. Owner escape hatch: withdraw directly from the account, no router involved -------------
   const escapeBefore = await getPosition(ctx.publicClient, { adapter, account, market })
   const escapeSlice = escapeBefore.collateralAmount / 20n
-  const escapeWethBefore = await balanceOf(ctx, weth, deployer)
+  const escapeWethBefore = await balanceOf(ctx, weth, sender)
   await send(
     ctx,
     accountWithdrawCollateralCall({
       account,
-      params: { adapter, market, amount: escapeSlice, to: deployer },
+      params: { adapter, market, amount: escapeSlice, to: sender },
     })
   )
   const escapeAfter = await getPosition(ctx.publicClient, { adapter, account, market })
   assert(
-    (await balanceOf(ctx, weth, deployer)) - escapeWethBefore === escapeSlice,
+    (await balanceOf(ctx, weth, sender)) - escapeWethBefore === escapeSlice,
     'escape hatch delivered the collateral to the owner without the router'
   )
   assert(
