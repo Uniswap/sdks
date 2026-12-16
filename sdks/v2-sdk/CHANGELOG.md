@@ -1,5 +1,12 @@
 # @uniswap/v2-sdk
 
+## 4.21.12
+
+### Patch Changes
+
+- Updated dependencies [705f4a0]
+  - @uniswap/sdk-core@7.22.1
+
 ## 4.21.11
 
 ### Patch Changes

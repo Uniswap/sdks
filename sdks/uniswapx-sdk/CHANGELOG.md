@@ -1,5 +1,12 @@
 # @uniswap/uniswapx-sdk
 
+## 4.0.2
+
+### Patch Changes
+
+- Updated dependencies [705f4a0]
+  - @uniswap/sdk-core@7.22.1
+
 ## 4.0.1
 
 ### Patch Changes
