@@ -8,6 +8,7 @@ export enum UniversalRouterVersion {
   V2_1_1 = '2.1.1',
   V2_1_2 = '2.1.2',
   V2_2_0 = '2.2.0',
+  V2_3_0 = '2.3.0',
 }
 
 /** Version assumed when a caller does not pass `urVersion`; kept at V2_0 for backward compatibility. */
@@ -48,6 +49,8 @@ type ChainConfig = {
 
 const WETH_NOT_SUPPORTED_ON_CHAIN = '0x0000000000000000000000000000000000000000'
 const SWAP_PROXY_DEPLOY_ADDRESS = '0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9'
+// 2.3.0 is a CREATE3 deployment, so the address is the same on every chain
+const UNIVERSAL_ROUTER_V2_3_0_ADDRESS = '0x00000000658BB5363E5Fba7cA0b86AF6557B50cB'
 
 // Todo: Change `CHAIN_CONFIGS` to pull the UR address with v4
 export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
@@ -75,6 +78,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_2_0]: {
         address: '0xab863E752Bf67D8DCDD929EaAe9Be9dc83Fb3BbB',
         creationBlock: 26006366,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 26629712,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -119,6 +126,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0x5093f1CDED83d99FfEd6602dA6260672ae16787c',
         creationBlock: 11732372,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 12337047,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -142,6 +153,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0xDc264714F68d84CF29BC605589405E78bDBE7C9f',
         creationBlock: 93985021,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 99040226,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -182,6 +197,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xC09255D86DB563cBc11C2fCf4a0C512e160111B4',
         creationBlock: 157042185,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 160833537,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -220,6 +239,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65',
         creationBlock: 506233838,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 533284203,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -260,6 +283,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xe2023F3FA515cF070e07fD9d51c1d236e07843f4',
         creationBlock: 77782041,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 85364970,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -299,6 +326,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xDc264714F68d84CF29BC605589405E78bDBE7C9f',
         creationBlock: 122489907,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 139329772,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -322,6 +353,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0x661E93cca42AfacB172121EF892830cA3b70F08d',
         creationBlock: 95539189,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 103102488,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -365,6 +400,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_2_0]: {
         address: '0xbe2257d1aafbe6b73f67a9ac971c2f0b344bb3c5',
         creationBlock: 51740773,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 70376735,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -414,6 +453,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xF025e0Fe9E331A0eF05c2ad3C4E9C64b625cda6f',
         creationBlock: 51493994,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 55286034,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -454,6 +497,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xF025e0Fe9E331A0eF05c2ad3C4E9C64b625cda6f',
         creationBlock: 35173079,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 38965123,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -478,6 +525,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xDf38F24fE153761634Be942F9d859f3DBA857E95',
         creationBlock: 62830804,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 70413253,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -501,6 +552,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0xD1b797D92d87B688193A2B976eFc8D577D204343',
         creationBlock: 58934463,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 66517520,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -542,6 +597,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0x8702463e73f74d0b6765aBceb314Ef07aCb92650',
         creationBlock: 46958874,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 71719029,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -565,6 +624,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0x661E93cca42AfacB172121EF892830cA3b70F08d',
         creationBlock: 28273507,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 32065558,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -590,6 +653,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xa6CE4F10d83dBdDAc17E68e1837ca9cE6a1b596e',
         creationBlock: 105721635,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 130773687,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -609,6 +676,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0xDc264714F68d84CF29BC605589405E78bDBE7C9f',
         creationBlock: 32065952,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 32894581,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -630,6 +701,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0x182a927119D56008d921126764bF884221b10f59',
         creationBlock: 40003559,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 53848246,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -647,6 +722,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0xAedd1CF4C14e833140A61E9C0d2b73a64795c823',
         creationBlock: 26887500,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 34473153,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -663,6 +742,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0x8702463e73f74d0b6765aBceb314Ef07aCb92650',
         creationBlock: 21402239,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 36345137,
+      },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
   },
@@ -678,6 +761,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0x204FAca1764B154221e35c0d20aBb3c525710498',
         creationBlock: 65727895,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 138033467,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
@@ -700,6 +787,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
         address: '0x315e413a11ab0df498ef83873012430ca36638ae',
         creationBlock: 56772481,
       },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 63771746,
+      },
     },
     // SwapProxy on Ink is not at the deterministic SWAP_PROXY_DEPLOY_ADDRESS
     swapProxy: '0x0000000085E102724e78eCd2F45DC9cA239Affad',
@@ -719,6 +810,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_2_0]: {
         address: '0x1B341FDD55d56F8E08409A2C25DDFad93Eb03C1a',
         creationBlock: 257585,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 24643048,
       },
     },
     // SwapProxy on Elysium is not at the deterministic SWAP_PROXY_DEPLOY_ADDRESS
@@ -740,6 +835,10 @@ export const CHAIN_CONFIGS: { [key: number]: ChainConfig } = {
       [UniversalRouterVersion.V2_1_2]: {
         address: '0x1cd182C94fcF42277B80DBB9060F88024809E61E',
         creationBlock: 70914540,
+      },
+      [UniversalRouterVersion.V2_3_0]: {
+        address: UNIVERSAL_ROUTER_V2_3_0_ADDRESS,
+        creationBlock: 78496861,
       },
     },
     swapProxy: SWAP_PROXY_DEPLOY_ADDRESS,
