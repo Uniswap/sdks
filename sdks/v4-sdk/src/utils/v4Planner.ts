@@ -22,6 +22,7 @@ export enum URVersion {
   V2_1_2 = '2.1.2',
   V2_2_0 = '2.2.0',
   V2_3_0 = '2.3.0',
+  V2_3_1 = '2.3.1',
 }
 
 export function isAtLeastV2_1_1(version?: string): boolean {

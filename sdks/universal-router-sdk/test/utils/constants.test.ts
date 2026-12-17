@@ -233,6 +233,30 @@ describe('Universal Router Constants', () => {
     })
   })
 
+  describe('V2_3_1', () => {
+    const V2_3_1_ADDRESS = '0x0000000000f3C8B616435Bd4CF6fd1486AFD02C8'
+    const V2_3_1_CHAIN_IDS = [
+      1, 10, 56, 130, 137, 143, 196, 480, 1301, 1868, 4217, 4326, 4663, 5042, 8453, 42161, 42220, 43114, 57073, 59144,
+      84532, 99901, 7777777, 11155111,
+    ]
+
+    it('is deployed at the same address on every chain', () => {
+      V2_3_1_CHAIN_IDS.forEach((chainId) => {
+        expect(UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V2_3_1, chainId), `chain ${chainId}`).to.equal(
+          V2_3_1_ADDRESS
+        )
+      })
+    })
+
+    it('has no V2_3_0 entry on any chain', () => {
+      chainIds.forEach((chainId) => {
+        expect(CHAIN_CONFIGS[chainId].routerConfigs[UniversalRouterVersion.V2_3_0], `chain ${chainId}`).to.equal(
+          undefined
+        )
+      })
+    })
+  })
+
   describe('SWAP_PROXY_ADDRESS', () => {
     it('should return the Ink SwapProxy address', () => {
       expect(SWAP_PROXY_ADDRESS(57073)).to.equal('0x0000000085E102724e78eCd2F45DC9cA239Affad')

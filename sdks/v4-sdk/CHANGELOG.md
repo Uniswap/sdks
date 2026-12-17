@@ -1,5 +1,11 @@
 # @uniswap/v4-sdk
 
+## 2.5.0
+
+### Minor Changes
+
+- Add `URVersion.V2_3_0` and `URVersion.V2_3_1` so universal-router-sdk's `toV4URVersion` resolves the Universal Router 2.3.x releases.
+
 ## 2.4.8
 
 ### Patch Changes

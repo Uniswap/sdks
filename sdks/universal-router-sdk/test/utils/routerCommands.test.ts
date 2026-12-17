@@ -51,6 +51,12 @@ describe('routerCommands version layering', () => {
         COMMAND_DEFINITION[CommandType.SWEEP]
       )
     })
+
+    it('returns the 3-param UNWRAP_WETH definition on V2_3_1', () => {
+      expect(getCommandDefinition(CommandType.UNWRAP_WETH, UniversalRouterVersion.V2_3_1)).to.equal(
+        PAYMENTS_COMMANDS_V2_3_0[CommandType.UNWRAP_WETH]
+      )
+    })
   })
 
   describe('createCommand', () => {
