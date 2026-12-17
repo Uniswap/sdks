@@ -1,5 +1,12 @@
 # @uniswap/router-sdk
 
+## 2.11.14
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/v4-sdk@2.5.0
+
 ## 2.11.13
 
 ### Patch Changes

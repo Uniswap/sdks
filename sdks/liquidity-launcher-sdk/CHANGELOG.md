@@ -1,5 +1,12 @@
 # @uniswap/liquidity-launcher-sdk
 
+## 2.3.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/v4-sdk@2.5.0
+
 ## 2.3.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @uniswap/universal-router-sdk
 
+## 5.18.0
+
+### Minor Changes
+
+- Add `UniversalRouterVersion.V2_3_1` with `CHAIN_CONFIGS` entries for the Universal Router 2.3.1 deployment (`0x0000000000f3C8B616435Bd4CF6fd1486AFD02C8`) on 24 chains, and `UniversalRouterVersion.V2_3_0` for the 2.3 command set, with no `CHAIN_CONFIGS` entries. From 2.3.0, `UNWRAP_WETH` encodes `(recipient, amount, minAmount)`: `amount` is the exact amount of WETH to unwrap, and `CONTRACT_BALANCE` (2^255) is the only unwrap-the-full-balance sentinel. Adds `isAtLeastV2_3_0`, a version-layered `UNWRAP_WETH` ABI used by `RoutePlanner`/`createCommand` and `CommandParser`, and an optional exact `amount` on the `UNWRAP_WETH` swap step, which validation rejects below 2.3.0. Internal call sites keep unwrap-the-full-balance semantics by encoding `CONTRACT_BALANCE` on 2.3.0+. Calldata built with `urVersion >= 2.3.0` must only be sent to 2.3.x routers; 2-parameter calldata reverts on them.
+
+### Patch Changes
+
+- Updated dependencies
+  - @uniswap/v4-sdk@2.5.0
+  - @uniswap/router-sdk@2.11.14
+
 ## 5.17.2
 
 ### Patch Changes
