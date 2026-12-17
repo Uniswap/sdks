@@ -201,6 +201,48 @@ describe('Universal Router Constants', () => {
     })
   })
 
+  describe('V2_3_0', () => {
+    const V2_3_0_ADDRESS = '0x00000000658BB5363E5Fba7cA0b86AF6557B50cB'
+    const BLAST_CHAIN_ID = 81457
+    const with230 = chainIds.filter((id) => CHAIN_CONFIGS[id].routerConfigs[UniversalRouterVersion.V2_3_0])
+
+    it('is deployed on every chain that has V2_1_2, except Blast', () => {
+      const with212 = chainIds.filter((id) => CHAIN_CONFIGS[id].routerConfigs[UniversalRouterVersion.V2_1_2])
+      expect(with230).to.have.lengthOf(24)
+      expect(with230.filter((id) => !with212.includes(id))).to.deep.equal([])
+      expect(with212.filter((id) => !with230.includes(id))).to.deep.equal([BLAST_CHAIN_ID])
+    })
+
+    it('has the same address on every chain', () => {
+      with230.forEach((chainId) => {
+        expect(UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V2_3_0, chainId), `chain ${chainId}`).to.equal(
+          V2_3_0_ADDRESS
+        )
+      })
+    })
+
+    it('was deployed after V2_1_2 on every chain', () => {
+      with230.forEach((chainId) => {
+        expect(
+          UNIVERSAL_ROUTER_CREATION_BLOCK(UniversalRouterVersion.V2_3_0, chainId),
+          `chain ${chainId}`
+        ).to.be.greaterThan(UNIVERSAL_ROUTER_CREATION_BLOCK(UniversalRouterVersion.V2_1_2, chainId))
+      })
+    })
+
+    it('returns the deploy block on mainnet, Robinhood and Arc', () => {
+      expect(UNIVERSAL_ROUTER_CREATION_BLOCK(UniversalRouterVersion.V2_3_0, 1)).to.equal(26629712)
+      expect(UNIVERSAL_ROUTER_CREATION_BLOCK(UniversalRouterVersion.V2_3_0, 4663)).to.equal(138033467)
+      expect(UNIVERSAL_ROUTER_CREATION_BLOCK(UniversalRouterVersion.V2_3_0, 5042)).to.equal(36345137)
+    })
+
+    it('throws on Blast, where it is not deployed', () => {
+      expect(() => UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V2_3_0, BLAST_CHAIN_ID)).to.throw(
+        `Universal Router version 2.3.0 not deployed on chain ${BLAST_CHAIN_ID}`
+      )
+    })
+  })
+
   describe('Elysium (99901)', () => {
     it('returns the deployed V2_1_2 and V2_2_0 routers', () => {
       expect(UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V2_1_2, ELYSIUM_CHAIN_ID)).to.equal(

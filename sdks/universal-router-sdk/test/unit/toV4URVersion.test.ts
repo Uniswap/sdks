@@ -9,6 +9,7 @@ describe('toV4URVersion', () => {
     expect(toV4URVersion(UniversalRouterVersion.V2_1_1)).to.equal(URVersion.V2_1_1)
     expect(toV4URVersion(UniversalRouterVersion.V2_1_2)).to.equal(URVersion.V2_1_2)
     expect(toV4URVersion(UniversalRouterVersion.V2_2_0)).to.equal(URVersion.V2_2_0)
+    expect(toV4URVersion(UniversalRouterVersion.V2_3_0)).to.equal(URVersion.V2_3_0)
   })
 
   it('defaults to V2_0 when version is undefined', () => {
