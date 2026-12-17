@@ -776,6 +776,8 @@ export const WETH_ADDRESS = (chainId: number): string => {
 }
 
 export const CONTRACT_BALANCE = BigNumber.from(2).pow(255)
+// V2 swap amountIn meaning the first pair already holds the input, so the router transfers nothing
+export const ALREADY_PAID = 0
 export const ETH_ADDRESS = '0x0000000000000000000000000000000000000000'
 export const E_ETH_ADDRESS = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'

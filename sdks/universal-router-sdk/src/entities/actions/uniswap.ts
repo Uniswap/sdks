@@ -32,6 +32,7 @@ import { Command, RouterActionType, TradeConfig } from '../Command'
 import {
   SENDER_AS_RECIPIENT,
   ROUTER_AS_RECIPIENT,
+  ALREADY_PAID,
   CONTRACT_BALANCE,
   ETH_ADDRESS,
   UniversalRouterVersion,
@@ -845,6 +846,7 @@ function addMixedSwap<TInput extends Currency, TOutput extends Currency>(
 
   let inputToken = route.pathInput
   let hopOffset = 0
+  let inputAlreadyInPair = false
 
   for (let i = 0; i < sections.length; i++) {
     const section = sections[i]
@@ -857,6 +859,7 @@ function addMixedSwap<TInput extends Currency, TOutput extends Currency>(
 
     let nextInputToken
     let swapRecipient
+    let v2PoolIsSwapRecipient = false
 
     if (isLastSectionInRoute(i)) {
       nextInputToken = outputToken
@@ -865,7 +868,7 @@ function addMixedSwap<TInput extends Currency, TOutput extends Currency>(
       const nextPool = sections[i + 1][0]
       nextInputToken = getPathCurrency(outputToken, nextPool)
 
-      const v2PoolIsSwapRecipient = nextPool instanceof Pair && outputToken.equals(nextInputToken)
+      v2PoolIsSwapRecipient = nextPool instanceof Pair && outputToken.equals(nextInputToken)
       swapRecipient = v2PoolIsSwapRecipient ? (nextPool as Pair).liquidityToken.address : ROUTER_AS_RECIPIENT
     }
 
@@ -927,9 +930,13 @@ function addMixedSwap<TInput extends Currency, TOutput extends Currency>(
       if (useV2_1_1) v3Params.push(sectionHopSlippage ?? [])
       planner.addCommand(CommandType.V3_SWAP_EXACT_IN, v3Params, false, options.urVersion)
     } else if (routePool instanceof Pair) {
+      // When the previous section paid this pair directly, the router holds none of the input,
+      // so CONTRACT_BALANCE would make it transfer 0, which reverts on tokens that reject
+      // zero-amount transfers.
+      const chainedAmountIn = inputAlreadyInPair ? ALREADY_PAID : CONTRACT_BALANCE
       const v2Params: any[] = [
         swapRecipient, // recipient
-        i === 0 ? firstHopInputAmount(options, amountIn) : CONTRACT_BALANCE, // amountIn
+        i === 0 ? firstHopInputAmount(options, amountIn) : chainedAmountIn, // amountIn
         !isLastSectionInRoute(i) ? 0 : amountOut, // amountOutMin
         subRoute.path.map((token) => token.wrapped.address), // path
         payerIsUser && i === 0,
@@ -951,6 +958,7 @@ function addMixedSwap<TInput extends Currency, TOutput extends Currency>(
 
     hopOffset += section.length
     inputToken = nextInputToken
+    inputAlreadyInPair = v2PoolIsSwapRecipient
   }
 }
 
