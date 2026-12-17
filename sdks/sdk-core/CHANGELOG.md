@@ -1,5 +1,81 @@
 # @uniswap/sdk-core
 
+## 7.22.1
+
+### Patch Changes
+
+- 705f4a0: Update permissioned PositionManager addresses on Ethereum, Base, Ink and Sepolia (redeploy with the new unwindPosition)
+
+## 7.22.0
+
+### Minor Changes
+
+- 54d79dd: Add Elysium (chain 99901), whose gas token is HYPE: the chain ID, WHYPE as the wrapped native, the V2, V3 and V4 core addresses, and Universal Router 2.1.2 and 2.2.0.
+
+## 7.21.0
+
+### Minor Changes
+
+- 74c9d3d: Set Base's average block time to 0.2 s for the Denim hard fork (200 ms blocks, live on Base mainnet since 2026-11-05), so `getAverageBlockTimeSecs` and `secondsToBlocks` give post-Denim block counts on Base.
+
+## 7.20.1
+
+### Patch Changes
+
+- baa5fad: Point `v4QuoterAddress` on Unichain Sepolia, Base Sepolia and Arbitrum Sepolia at the msgSender-capable V4Quoter deployments
+
+## 7.20.0
+
+### Minor Changes
+
+- 0d47773: Register average block times for Sepolia, OP Sepolia, Arbitrum Sepolia, Base Sepolia, Zora Sepolia and Unichain Sepolia (measured on-chain), so `getAverageBlockTimeSecs` no longer throws for these listed testnets.
+
+## 7.19.6
+
+### Patch Changes
+
+- b5c4f36: Publish TypeScript sources and declaration maps so shipped sourcemaps resolve and go-to-definition opens the real source.
+
+## 7.19.5
+
+### Patch Changes
+
+- Point `v4QuoterAddress` at the V4Quoter deployments that implement `msgSender()` on Ethereum, Optimism, Arbitrum, Base, Unichain, Blast, Zora, Sepolia, Polygon, BNB, Avalanche, World Chain, Soneium and Ink, and `mixedRouteQuoterV2Address` at the MixedRouteQuoterV2 deployments that implement it on Ethereum, Optimism, Arbitrum, Base, Unichain, Zora, Polygon, BNB, Avalanche, World Chain, Soneium and Sepolia. The ABIs are unchanged; hooks that resolve the caller through `IMsgSender` (PermissionedHooks and third-party hooks) now work through both quoters.
+
+## 7.19.4
+
+### Patch Changes
+
+- afd80aa: Add permissioned PositionManager and PermissionedHooks addresses for Base and Ink, and the UniversalRouter 2.2.0 deployments on Base and Ink
+
+## 7.19.3
+
+### Patch Changes
+
+- 358d9de: Update permissioned PositionManager addresses (redeploy with DELIVERY_GAS_LIMIT)
+
+## 7.19.2
+
+### Patch Changes
+
+- 9a52777: Arc (5042) average block time is 0.5s (measured on-chain), was 0.48.
+
+## 7.19.1
+
+### Patch Changes
+
+- 4600c8d: Update permissioned pools deployment addresses for mainnet and Sepolia
+
+## 7.19.0
+
+### Minor Changes
+
+- 8dc2570: Add canonical PermissionedHooks address (`permissionedV4HooksAddress`) for mainnet and Sepolia, sibling to `permissionedV4PositionManagerAddress`.
+
+### Patch Changes
+
+- 0b2b31c: Fix the Sepolia `tickLensAddress`, which pointed at the UniswapInterfaceMulticall contract (`0xD7F33bCdb21b359c8ee6F0251d30E94832baAd07`) instead of the TickLens deployment at `0x0b343475d44EC2b4b8243EBF81dc888BF0A14b36`, so any TickLens call on Sepolia reverted.
+
 ## 7.18.0
 
 ### Minor Changes

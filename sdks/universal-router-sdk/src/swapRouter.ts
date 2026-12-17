@@ -18,25 +18,29 @@ import {
   PoolKey,
 } from '@uniswap/v4-sdk'
 import { Trade as RouterTrade } from '@uniswap/router-sdk'
-import { Currency, TradeType, Percent, CHAIN_TO_ADDRESSES_MAP, SupportedChainsType } from '@uniswap/sdk-core'
+import { Currency, TradeType, Percent, CHAIN_TO_ADDRESSES_MAP, SupportedChainsType, WETH9 } from '@uniswap/sdk-core'
 import { UniswapTrade, SwapOptions, TokenTransferMode } from './entities/actions/uniswap'
 import { AcrossV4DepositV3Params } from './entities/actions/across'
 import { SwapSpecification, SwapStep } from './types/encodeSwaps'
 import { RoutePlanner, CommandType } from './utils/routerCommands'
 import { encodePermit, encodeV3PositionPermit } from './utils/inputTokens'
-import { directTransferSweepFloor, sumUserPaidMax } from './utils/directTransfers'
+import { directTransferSweepFloor, isSettlementSweepRedundant, sumUserPaidMax } from './utils/directTransfers'
 import {
+  DEFAULT_UR_VERSION,
   ETH_ADDRESS,
   ROUTER_AS_RECIPIENT,
   UNIVERSAL_ROUTER_ADDRESS,
   UniversalRouterVersion,
+  isAtLeastV2_0,
   isAtLeastV2_1_1,
 } from './utils/constants'
 import { getCurrencyAddress } from './utils/getCurrencyAddress'
 import { encodeFee1e18, encodeFeeBips } from './utils/numbers'
 import { encodeSwapStep } from './utils/encodeSwapStep'
+import { applyNativeRouterBalanceInputToSteps, applyRouterBalanceInputToSteps } from './utils/routerBalanceSteps'
 import { computeEncodeSwapsAmounts } from './utils/computeEncodeSwapsAmounts'
-import { normalizeEncodeSwapsSpec } from './utils/normalizeEncodeSwapsSpec'
+import { normalizeEncodeSwapsSpec, toFeeList, toPortionFeeList } from './utils/normalizeEncodeSwapsSpec'
+import { scalePortionFees } from './utils/portionFees'
 import { validateEncodeSwaps } from './utils/validateEncodeSwaps'
 import { getUniversalRouterDomain, EXECUTE_SIGNED_TYPES, generateNonce } from './utils/eip712'
 import { TypedDataDomain, TypedDataField } from '@ethersproject/abstract-signer'
@@ -72,6 +76,7 @@ export interface MigrateV3ToV4Options {
   outputPosition: V4Position
   v3RemoveLiquidityOptions: V3RemoveLiquidityOptions
   v4AddLiquidityOptions: V4AddLiquidityOptions
+  urVersion?: UniversalRouterVersion // router that executes the migrate; an embedded V3 NFT permit must name it as spender (defaults to V2_0)
 }
 
 const DEFAULT_PROXY_DEADLINE_BUFFER_SECONDS = 30 * 60
@@ -113,7 +118,12 @@ export abstract class SwapRouter {
 
     let nativeCurrencyValue: BigNumber
     if (inputCurrency.isNative) {
-      nativeCurrencyValue = BigNumber.from(trade.trade.maximumAmountIn(options.slippageTolerance).quotient.toString())
+      // routerBalanceInput: the delivered amount is unknown at encode time — the executor
+      // attaches it as msg.value on execute() (raw transfers to the router revert), so the
+      // encoded value is zero and the plan wraps whatever arrives.
+      nativeCurrencyValue = options.routerBalanceInput
+        ? BigNumber.from(0)
+        : BigNumber.from(trade.trade.maximumAmountIn(options.slippageTolerance).quotient.toString())
     } else if (options.nativeErc20Input) {
       // input token is the chain's native-ERC20 gas token (e.g. Arc USDC predeploy):
       // fund the router via msg.value, scaled from token decimals to 18-decimal native units
@@ -168,6 +178,10 @@ export abstract class SwapRouter {
    * Router contract: end with final output in `spec.routing.outputToken`; for `EXACT_OUTPUT`, unused input
    * must end in `spec.routing.inputToken`. Don't include a top-level `SWEEP` — the SDK appends settlement,
    * refund, and safeMode sweeps itself.
+   *
+   * Amount convention: on `EXACT_INPUT`, `spec.routing.quote` is the GROSS output (before fees).
+   * The fee cascade is deducted from it when sizing the sweep floor; passing a net
+   * (post-fee) quote double-counts the fees and floors the sweep below the real minimum.
    */
   public static encodeSwaps(spec: SwapSpecification, swapSteps: SwapStep[]): MethodParameters {
     const normalizedSpec = normalizeEncodeSwapsSpec(spec)
@@ -180,10 +194,34 @@ export abstract class SwapRouter {
       routing: { inputToken, outputToken },
     } = normalizedSpec
 
+    // Router-balance funding: assert the floor before anything spends, so an under-funded
+    // router reverts up front rather than swapping a short amount. A native balance input
+    // has no balance-check command, so its floor is asserted post-wrap as WETH instead
+    // (inside the step loop below).
+    const nativeBalanceInput = !!normalizedSpec.routerBalanceInput && inputToken.isNative
+    const routerBalanceFloor = normalizedSpec.routerBalanceInput?.minimumAmount
+    const emitRouterBalanceFloor = () =>
+      planner.addCommand(
+        CommandType.BALANCE_CHECK_ERC20,
+        [
+          // BALANCE_CHECK_ERC20 reads `owner` verbatim (no sentinel resolution), so it
+          // needs the router's real address; validateEncodeSwaps requires chainId.
+          UNIVERSAL_ROUTER_ADDRESS(normalizedSpec.urVersion, normalizedSpec.chainId!),
+          inputToken.wrapped.address,
+          routerBalanceFloor!,
+        ],
+        false,
+        normalizedSpec.urVersion
+      )
+    if (routerBalanceFloor !== undefined && !nativeBalanceInput) {
+      emitRouterBalanceFloor()
+    }
+
     // Ingress: pull funds into the router. Native input is paid as msg.value at the bottom
     // instead of via Permit2 — as is a native-ERC20 gas-token input (nativeErc20Input);
-    // ApproveProxy ingress is handled by the outer wrapper at the end.
-    if (normalizedSpec.tokenTransferMode === TokenTransferMode.Permit2) {
+    // ApproveProxy ingress is handled by the outer wrapper at the end. A router-balance
+    // swap is funded by a third party in the same transaction, so it has no ingress at all.
+    if (normalizedSpec.tokenTransferMode === TokenTransferMode.Permit2 && !normalizedSpec.routerBalanceInput) {
       if (normalizedSpec.permit) {
         encodePermit(planner, normalizedSpec.permit)
       }
@@ -202,48 +240,71 @@ export abstract class SwapRouter {
       }
     }
 
-    for (const step of swapSteps) {
-      encodeSwapStep(planner, step, normalizedSpec.urVersion)
+    // With router-balance funding the delivered amount is unknown at encode time, so the
+    // input-spending first hop is rewritten to the CONTRACT_BALANCE sentinel (v4: settle
+    // the whole balance, swap the open delta).
+    let stepsToEncode = swapSteps
+    if (nativeBalanceInput) {
+      stepsToEncode = applyNativeRouterBalanceInputToSteps(swapSteps, inputToken.wrapped.address)
+    } else if (normalizedSpec.routerBalanceInput) {
+      stepsToEncode = applyRouterBalanceInputToSteps(
+        swapSteps,
+        getCurrencyAddress(inputToken),
+        WETH9[inputToken.chainId]?.address
+      )
     }
 
-    // Fee deducted from gross output before final settlement.
-    // Portion uses 1e18 precision on >=v2.1.1 and bps on v2.0; flat is a plain TRANSFER.
-    if (normalizedSpec.fee?.kind === 'portion') {
-      const feeCommandType = isAtLeastV2_1_1(normalizedSpec.urVersion)
-        ? CommandType.PAY_PORTION_FULL_PRECISION
-        : CommandType.PAY_PORTION
-      const encodedFee = isAtLeastV2_1_1(normalizedSpec.urVersion)
-        ? encodeFee1e18(normalizedSpec.fee.fee)
-        : encodeFeeBips(normalizedSpec.fee.fee)
+    stepsToEncode.forEach((step, index) => {
+      encodeSwapStep(planner, step, normalizedSpec.urVersion)
+      // Native balance input: the WRAP_ETH just consumed the whole native balance, so the
+      // WETH floor is checkable only now.
+      if (index === 0 && nativeBalanceInput && routerBalanceFloor !== undefined) {
+        emitRouterBalanceFloor()
+      }
+    })
 
-      planner.addCommand(
-        feeCommandType,
-        [getCurrencyAddress(outputToken), normalizedSpec.fee.recipient, encodedFee],
-        false,
-        normalizedSpec.urVersion
-      )
-    } else if (normalizedSpec.fee?.kind === 'flat') {
-      planner.addCommand(
-        CommandType.TRANSFER,
-        [getCurrencyAddress(outputToken), normalizedSpec.fee.recipient, normalizedSpec.fee.amount],
-        false,
-        normalizedSpec.urVersion
-      )
+    // One command per recipient ahead of the settlement SWEEP, rescaled from gross fractions so each recipient gets its stated share.
+    const useFullPrecision = isAtLeastV2_1_1(normalizedSpec.urVersion)
+    const scaledPortions = scalePortionFees(toPortionFeeList(normalizedSpec.fee))
+    let portionIndex = 0
+    for (const fee of toFeeList(normalizedSpec.fee)) {
+      if (fee.kind === 'portion') {
+        const scaledFee = scaledPortions[portionIndex++].scaledFee
+        planner.addCommand(
+          useFullPrecision ? CommandType.PAY_PORTION_FULL_PRECISION : CommandType.PAY_PORTION,
+          [
+            getCurrencyAddress(outputToken),
+            fee.recipient,
+            useFullPrecision ? encodeFee1e18(scaledFee) : encodeFeeBips(scaledFee),
+          ],
+          false,
+          normalizedSpec.urVersion
+        )
+      } else {
+        planner.addCommand(
+          CommandType.TRANSFER,
+          [getCurrencyAddress(outputToken), fee.recipient, fee.amount],
+          false,
+          normalizedSpec.urVersion
+        )
+      }
     }
 
     // Assumes routers already normalized final gross output into `routing.outputToken`.
     // Direct-output minimums (contract-enforced, delivered straight to the recipient)
-    // reduce the floor; the sweep always remains to forward any custody balance.
+    // reduce the floor; the sweep remains unless `omitRedundantSettlementSweep` proves it redundant.
     const sweepFloor = normalizedSpec.allowDirectTransfers
       ? directTransferSweepFloor(normalizedSpec, netMinOrExactAmountOut, swapSteps, getCurrencyAddress(outputToken))
       : netMinOrExactAmountOut
 
-    planner.addCommand(
-      CommandType.SWEEP,
-      [getCurrencyAddress(outputToken), normalizedSpec.recipient, sweepFloor],
-      false,
-      normalizedSpec.urVersion
-    )
+    if (!isSettlementSweepRedundant(normalizedSpec, swapSteps, sweepFloor)) {
+      planner.addCommand(
+        CommandType.SWEEP,
+        [getCurrencyAddress(outputToken), normalizedSpec.recipient, sweepFloor],
+        false,
+        normalizedSpec.urVersion
+      )
+    }
 
     // Assumes routers already normalized unused input into `routing.inputToken`.
     // Exact-output uses max input, so any unused slippage padding is refunded to the recipient.
@@ -259,7 +320,10 @@ export abstract class SwapRouter {
     }
 
     // safeMode: zero-min ETH sweep recovers any native funds left on the router (dust or unintended msg.value)
-    if (normalizedSpec.safeMode) {
+    // Native balance input always sweeps trailing ETH dust to the recipient: the funder is
+    // a third party, so anything left on the router would otherwise be stranded or swept
+    // by a stranger.
+    if (normalizedSpec.safeMode || nativeBalanceInput) {
       planner.addCommand(CommandType.SWEEP, [ETH_ADDRESS, normalizedSpec.recipient, 0], false, normalizedSpec.urVersion)
     }
 
@@ -280,7 +344,10 @@ export abstract class SwapRouter {
     // scaled from token decimals to 18-decimal native units.
     let nativeCurrencyValue: BigNumber
     if (inputToken.isNative) {
-      nativeCurrencyValue = exactOrMaxAmountIn
+      // routerBalanceInput: the delivered amount is unknown at encode time — the executor
+      // attaches it as msg.value on execute() (raw transfers to the router revert), so the
+      // encoded value is zero and the plan wraps whatever arrives.
+      nativeCurrencyValue = normalizedSpec.routerBalanceInput ? BigNumber.from(0) : exactOrMaxAmountIn
     } else if (normalizedSpec.nativeErc20Input) {
       nativeCurrencyValue = exactOrMaxAmountIn.mul(BigNumber.from(10).pow(18 - inputToken.decimals))
     } else {
@@ -423,7 +490,8 @@ export abstract class SwapRouter {
    *   - v3RemoveLiquidityOptions.collectOptions.recipient must equal v4PositionManager
    *   - v3RemoveLiquidityOptions.liquidityPercentage must be 100%
    *   - input pool and output pool must have the same tokens
-   *   - V3 NFT must be approved, or valid inputV3NFTPermit must be provided with UR as spender
+   *   - V3 NFT must be approved, or a valid v3RemoveLiquidityOptions.permit must be provided whose spender is the
+   *     Universal Router for `urVersion` (defaults to V2_0)
    */
   public static migrateV3ToV4CallParameters(
     options: MigrateV3ToV4Options,
@@ -435,9 +503,13 @@ export abstract class SwapRouter {
     const v4PositionManagerAddress =
       positionManagerOverride ?? CHAIN_TO_ADDRESSES_MAP[v4Pool.chainId as SupportedChainsType].v4PositionManagerAddress
 
+    const urVersion = options.urVersion ?? DEFAULT_UR_VERSION
+
     // owner of the v3 nft must be the receiver of the v4 nft
 
     // validate the parameters
+    // the position-manager commands this plan emits do not exist on the 1.2 router
+    invariant(isAtLeastV2_0(urVersion), 'UR_VERSION_TOO_OLD')
     if (v4Pool.currency0.isNative) {
       invariant(
         (v4Pool.currency0.wrapped.equals(v3Token0) && v4Pool.currency1.equals(v3Token1)) ||
@@ -479,12 +551,15 @@ export abstract class SwapRouter {
 
     // add position permit to the universal router planner
     if (options.v3RemoveLiquidityOptions.permit) {
-      // permit spender should be UR
+      // permit spender must be the router that executes this migrate
       const universalRouterAddress = UNIVERSAL_ROUTER_ADDRESS(
-        UniversalRouterVersion.V2_0,
+        urVersion,
         options.inputPosition.pool.chainId as SupportedChainsType
       )
-      invariant(universalRouterAddress == options.v3RemoveLiquidityOptions.permit.spender, 'INVALID_SPENDER')
+      invariant(
+        universalRouterAddress.toLowerCase() === options.v3RemoveLiquidityOptions.permit.spender.toLowerCase(),
+        'INVALID_SPENDER'
+      )
       // don't need to transfer it because v3posm uses isApprovedOrOwner()
       encodeV3PositionPermit(planner, options.v3RemoveLiquidityOptions.permit, options.v3RemoveLiquidityOptions.tokenId)
       // remove permit so that multicall doesnt add it again
@@ -551,7 +626,7 @@ export abstract class SwapRouter {
       (trade.trade.inputAmount.currency as { address: string }).address,
       BigNumber.from(trade.trade.maximumAmountIn(options.slippageTolerance).quotient.toString()),
       options.chainId!,
-      options.urVersion ?? UniversalRouterVersion.V2_0,
+      options.urVersion ?? DEFAULT_UR_VERSION,
       options.deadlineOrPreviousBlockhash ? BigNumber.from(options.deadlineOrPreviousBlockhash) : undefined
     )
   }
