@@ -1,5 +1,11 @@
 # @uniswap/sdk-core
 
+## 7.22.1
+
+### Patch Changes
+
+- 705f4a0: Update permissioned PositionManager addresses on Ethereum, Base, Ink and Sepolia (redeploy with the new unwindPosition)
+
 ## 7.22.0
 
 ### Minor Changes

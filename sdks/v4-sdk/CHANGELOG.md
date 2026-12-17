@@ -1,5 +1,13 @@
 # @uniswap/v4-sdk
 
+## 2.4.8
+
+### Patch Changes
+
+- Updated dependencies [705f4a0]
+  - @uniswap/sdk-core@7.22.1
+  - @uniswap/v3-sdk@3.31.12
+
 ## 2.4.7
 
 ### Patch Changes

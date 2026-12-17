@@ -1,5 +1,16 @@
 # @uniswap/universal-router-sdk
 
+## 5.17.1
+
+### Patch Changes
+
+- Updated dependencies [705f4a0]
+  - @uniswap/sdk-core@7.22.1
+  - @uniswap/router-sdk@2.11.13
+  - @uniswap/v2-sdk@4.21.12
+  - @uniswap/v3-sdk@3.31.12
+  - @uniswap/v4-sdk@2.4.8
+
 ## 5.17.0
 
 ### Minor Changes
